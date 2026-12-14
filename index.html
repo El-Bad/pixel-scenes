@@ -170,7 +170,8 @@ function step(id){if(id!==building)return;const m=F.missingKeys(),total=Object.k
   const p=F.pairAt(((st.hour%24)+24)%24),next=m.includes(p.a)?p.a:m.includes(p.b)?p.b:m[0];setTimeout(()=>{if(id!==building)return;F.makeKey(next);step(id)},16)}
 
 let last=performance.now(),hashT=0;
-function loop(now){const dt=Math.min(.1,(now-last)/1000);last=now;let dtH=0;
+function loop(now){requestAnimationFrame(loop);try{frame(now)}catch(e){console.error(e)}}
+function frame(now){const dt=Math.min(.1,(now-last)/1000);last=now;let dtH=0;
   if(st.mode==='real'){if(!real||now-realAt>1000){real=F.sunNow();realAt=now}const h=F.realToNominal(real);dtH=dt/3600;st.hour=h}
   else if(st.mode==='cycle'&&!st.paused){dtH=dt*24/(+st.len*60);st.hour=(st.hour+dtH)%24}
   else dtH=dt/20;
@@ -180,8 +181,7 @@ function loop(now){const dt=Math.min(.1,(now-last)/1000);last=now;let dtH=0;
     if(st.mode==='real'&&real)$('clk').textContent=fmt(real.now),$('sub').textContent=`${F.PLACE.name} time. Sunrise ${fmt(real.rise)}, sunset ${fmt(real.set)}. ${F.keyName()}.`;
     else $('clk').textContent=fmt(st.hour),$('sub').textContent=F.keyName()+(st.mode==='cycle'?`. A full day every ${OPTS.len.find(o=>o[0]===st.len)[1].replace(' day','')}.`:'.');
     const a=F.WAUTO;$('wnote').textContent=st.weather==='auto'&&a.seg?`Now ${F.WX[a.seg.k].n.toLowerCase()}, for about ${Math.max(1,Math.round(a.left))} more hours of scene time.`:'';
-    saveHash()}
-  requestAnimationFrame(loop)}
+    saveHash()}}
 
 // 4K: the current frame at exactly 6x
 const dlP=window.claude?.use?window.claude.use('downloads'):Promise.resolve(null);

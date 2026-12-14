@@ -264,11 +264,11 @@ function drawHD(ctx,sc,O,X0,t){const w=O.w*sc,h=O.h*sc,Y0=O.y0*sc,y0s=G.refl.y0*
   g.globalCompositeOperation='destination-in';g.imageSmoothingEnabled=false;g.drawImage(O.mask,0,0,w,h);g.globalCompositeOperation='source-over';
   ctx.drawImage(c,X0,Y0)}
 // chimney and campfire smoke: puffs that rise, drift with the wind, grow and thin out
-function stepSmoke(dt,wind){for(const e of G.smokeE){e.acc=(e.acc||0)+dt;const every=e.every||.32;while(e.acc>every){e.acc-=every;
+function stepSmoke(dt,wind){if(!G.smokeE||!E.smoke)return;for(const e of G.smokeE){e.acc=(e.acc||0)+dt;const every=e.every||.32;while(e.acc>every){e.acc-=every;
     E.smoke.push({e,x:e.x+(Math.random()-.5),y:e.y,vx:(Math.random()-.5)*1.2,vy:-(e.rise||7)*(.8+Math.random()*.4),age:0,life:(e.life||3.2)*(.8+Math.random()*.4),r0:e.r||1.2})}}
   for(const p of E.smoke){p.age+=dt;p.vy*=1-dt*.25;p.x+=(p.vx+wind*.25+1.5+Math.sin(p.age*1.7+p.e.x)*1.2)*dt;p.y+=p.vy*dt}
   E.smoke=E.smoke.filter(p=>p.age<p.life)}
-function drawSmoke(ctx,sc,j,f,pos,k){if(!E.smoke.length)return;const px=pos(f);
+function drawSmoke(ctx,sc,j,f,pos,k){if(!E.smoke||!E.smoke.length)return;const px=pos(f);
   for(const p of E.smoke){if(p.e.layer!==j)continue;const u=p.age/p.life,r=p.r0+p.age*1.6,a=(u<.15?u/.15:1-(u-.15)/.85)*(p.e.dense||.8);
     ctx.fillStyle=PAL.css[a>.55?k.spray:k.mist];
     for(let y=Math.floor(p.y-r);y<=p.y+r;y++)for(let x=Math.floor(p.x-r);x<=p.x+r;x++){const d=Math.hypot(x-p.x,y-p.y)/r;if(d>1)continue;if((1-d)*a*1.6>bay(x,y))ctx.fillRect(x*sc-px,y*sc,sc,sc)}}}
