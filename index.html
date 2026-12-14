@@ -82,8 +82,15 @@ code{font:12px "Geist Mono",monospace;color:#d8cfc6;overflow-wrap:anywhere}
 </aside>
 <script src="src/palettes.js"></script>
 <script src="src/engine.js"></script>
+<script src="src/kit.js"></script>
 <script src="src/scenes/falls.js"></script>
 <script src="src/scenes/lake.js"></script>
+<script src="src/scenes/cabin.js"></script>
+<script src="src/scenes/village.js"></script>
+<script src="src/scenes/lighthouse.js"></script>
+<script src="src/scenes/farm.js"></script>
+<script src="src/scenes/camp.js"></script>
+<script src="src/scenes/wild.js"></script>
 <!-- new scenes go above this line (tools/new-scene.mjs adds them) -->
 <script>
 {
@@ -95,8 +102,8 @@ const OPTS={mode:[['cycle','Day cycle'],['hold','Hold'],['real','Real time, '+F.
   scene:Object.values(F.SCENES).map(s=>[s.id,s.name]),opt:[],
   pal:Object.keys(F.PALS).map(k=>[k.toLowerCase().replace(/[^a-z0-9]/g,''),k]),cam:[['glide','Glide'],['whole','Whole pixel'],['still','Still']]};
 const PAL=Object.fromEntries(OPTS.pal);
-const optsFor=id=>{const o=F.SCENES[id].option;return o?Object.entries(o.values):[['-','Default']]};
-const optDef=id=>F.SCENES[id].option?.def||'-';
+const optsFor=id=>{const o=F.SCENES[id].option;return o?Object.entries(o.values):[['std','Default']]};
+const optDef=id=>F.SCENES[id].option?.def||'std';
 let st={scene:'falls',mode:'cycle',len:'5',hour:13,weather:'auto',opt:'frozen',pal:'resurrect64',seed:11,cam:'still',hd:false,paused:false};
 OPTS.opt=optsFor(st.scene);
 // #scene-mode-hhmm-weather-option-palette-seed-camera, e.g. #falls-cycle5-1300-auto-frozen-resurrect64-11-still

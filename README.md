@@ -35,6 +35,14 @@ Press **H**, or use the button in the corner, to show or hide the controls.
 |---|---|
 | **Frozen Falls**: a gorge with a waterfall over ice columns, a plunge pool, spray and a creek that mirrors the scene | Frozen solid / Thawing |
 | **Frozen Lake**: an alpine lake under a mountain range, with an open lead of water that reflects the peaks | Frozen over / Open water |
+| **Lakeside Cabin**: a log cabin among spruces above a mountain lake; its windows light up after dark and its chimney smokes | Frozen lake / Open lake |
+| **Snowy Village**: houses, a chapel and street lamps along a hill, every window and lamp lit at night | With the chapel / Houses only |
+| **Lighthouse Coast**: a lighthouse and keeper's house on a rocky headland; the beam turns after dark | Open sea / Sea ice |
+| **Farmstead**: a red barn, a silo and a farmhouse behind a fence | Deer in the field / Empty field |
+| **Forest Camp**: a glowing tent and a flickering campfire in a spruce clearing | Campfire burning / Fire out |
+| **Wild Valley**: untouched ranges and forested hills over a valley | Open lake / Frozen lake / Sea of fog |
+
+![All eight scenes](docs/scenes.png)
 
 Each seed gives a different layout of the same kind of place.
 
@@ -79,7 +87,19 @@ S.put(layer, x, y, S.SNOW, S.lit(nx, ny, nz));  // lit by the sun, wherever it i
 S.put(layer, x, y, S.ROCK, 0.3);                // a fixed level, e.g. a deep shadow
 ```
 
-The engine relights the geometry for 26 times of day, then blends between them. The materials are `SNOW ROCK GRAN NEED BARK GRASS ICE WATER BIRCH BMARK TWIG CLOUD`. The layer's haze fades far layers toward the sky colour.
+The engine relights the geometry for 26 times of day, then blends between them. The materials are `SNOW ROCK GRAN NEED BARK GRASS ICE WATER BIRCH BMARK TWIG CLOUD WOOD PLANK BRED WALL CANVAS GLASS FLAME`. The layer's haze fades far layers toward the sky colour.
+
+### Buildings and props (`src/kit.js`)
+
+| | |
+|---|---|
+| `S.backdrop({ base })` | A far and a mid mountain range, hazy, with a few trees. Returns two layers. |
+| `S.line(l, base, amp)` `S.flatten(t, cx, hw)` | A wavy ground line, and a flat spot in it for a building. |
+| `S.trees(l, t, { keep, gap, h })` | Spruces along a ground line, avoiding keep-out zones. |
+| `S.water(l, y0, y1, frozen)` | Open or frozen water; returns the open pixels for a reflection overlay. |
+| `S.house` `S.chapel` `S.lamp` `S.lighthouse` `S.barn` `S.silo` `S.tent` `S.campfire` `S.deer` `S.fence` | Buildings and props. Each returns its `lights`, `smoke`, `flames` and `beam`; combine them with `S.merge(...)`. |
+
+Return those from `build` as `lights`, `smoke` and `beam`. Windows (`S.GLASS`) and tents (`S.CANVAS`) glow after dark, and flames (`S.FLAME`) glow all the time. Lights cast warm light on the snow, fires flicker, and chimneys smoke into the wind. Flames animate as an overlay with `color: S.flame`. See `src/scenes/cabin.js` for a short example.
 
 ### The toolkit `S`
 
@@ -123,6 +143,8 @@ src/palettes.js          generated palette list
 src/engine.js            colour, light, layers, brushes, day cycle, weather, sky, rendering
 src/scenes/falls.js      Frozen Falls
 src/scenes/lake.js       Frozen Lake
+src/kit.js               buildings, props and shared scenery
+src/scenes/cabin.js, village.js, lighthouse.js, farm.js, camp.js, wild.js
 tools/new-scene.mjs      scaffolds a scene
 tools/build-palettes.mjs rebuilds src/palettes.js
 ```
