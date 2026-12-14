@@ -15,6 +15,10 @@ Animated pixel art winter landscapes, drawn entirely in code at 640×360. They r
 
 ![Frozen Falls at 1:46 PM in Duel 256](docs/favorite-falls-duel256.png)
 
+**[Storm lake, sharp reflections](https://el-bad.github.io/pixel-scenes/#lake-real-0901-storm-open-duel256-11-still-hd)**: Frozen Lake with open water, seed 11, Duel 256 palette, in a snowstorm with Sharp reflections on. It follows real Colorado time, so it shows the current time of day (pictured at 9:01 AM).
+
+![Frozen Lake in a snowstorm with sharp reflections, Duel 256](docs/favorite-lake-storm-duel256.png)
+
 Favorites are also in the page's control panel. Add one to `FAVS` in `index.html`.
 
 ## What it does
