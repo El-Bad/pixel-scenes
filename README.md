@@ -121,7 +121,7 @@ Return those from `build` as `lights`, `smoke` and `beam`. Windows (`S.GLASS`) a
 
 ### Overlays: water and other moving pixels
 
-An overlay lists pixels as `[x, y, kind, x, y, kind, ...]` on one layer. Its `color(kind, x, y, t, K)` function returns a palette index every frame, where `t` is the time in seconds and `K` is the current light key. Add `hd: true` to a reflection overlay so the Sharp reflections switch can draw it at screen resolution. The waterfall in `src/scenes/falls.js` scrolls noise down the channel. Both water scenes use `S.reflect`.
+An overlay lists pixels as `[x, y, kind, x, y, kind, ...]` on one layer. Its `color(kind, x, y, t, K)` function returns a palette index every frame, where `t` is the time in seconds and `K` is the current light key. Add `hd: true` to a reflection overlay so the Sharp reflections switch can draw it at screen resolution. The waterfall in `src/scenes/falls.js` scrolls noise down the channel. Every scene with open water uses `S.reflect`.
 
 Snow falls on the last three layers. Fog thickens toward the back by each layer's `fog` weight.
 
