@@ -9,6 +9,14 @@ Animated pixel art winter landscapes, drawn entirely in code at 640×360. They r
 | ![Frozen Falls at sunset in light snow](docs/falls-sunset-snow.png) | ![Frozen Falls in morning mist, AAP Splendor 128](docs/falls-mist-splendor128.png) |
 | ![Frozen Lake in the afternoon](docs/lake-afternoon.png) | ![Frozen Lake at dusk with open water, Endesga 64](docs/lake-dusk-endesga64.png) |
 
+## Favorites
+
+**[Duel noon falls](https://el-bad.github.io/pixel-scenes/#falls-cycle5-1346-auto-frozen-duel256-11-still)**: Frozen Falls, seed 11, Duel 256 palette, starting at 1:46 PM on a 5-minute day with automatic weather.
+
+![Frozen Falls at 1:46 PM in Duel 256](docs/favorite-falls-duel256.png)
+
+Favorites are also in the page's control panel. Add one to `FAVS` in `index.html`.
+
 ## What it does
 
 - **Day and night.** Drag the time of day through 24 hours, or let the day loop, with a full day lasting 1, 5, 20 or 60 minutes. The sun and moon move on arcs, stars come out as it gets dark, and the light changes colour from blue hour through dawn, midday, golden hour, sunset and dusk.
