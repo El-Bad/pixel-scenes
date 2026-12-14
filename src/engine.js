@@ -156,16 +156,19 @@ const S={W,H,CP,SNOW,ROCK,GRAN,NEED,BARK,GRASS,ICE,WATER,BIRCH,BMARK,TWIG,CLOUD,
 
 // ---------- geometry, built once per scene, seed and option ----------
 const G={};
-function overlay(list,layer,color){let x0=1e9,y0=1e9,x1=-1,y1=-1;for(let k=0;k<list.length;k+=3){const x=list[k],y=list[k+1];if(x<x0)x0=x;if(y<y0)y0=y;if(x>x1)x1=x;if(y>y1)y1=y}
+function overlay(list,layer,color,hd){let x0=1e9,y0=1e9,x1=-1,y1=-1;for(let k=0;k<list.length;k+=3){const x=list[k],y=list[k+1];if(x<x0)x0=x;if(y<y0)y0=y;if(x>x1)x1=x;if(y>y1)y1=y}
   if(x1<0)return null;const w=x1-x0+1,h=y1-y0+1,c=document.createElement('canvas');c.width=w;c.height=h;const g=c.getContext('2d');
-  return{layer,color,x0,y0,w,h,c,g,im:g.createImageData(w,h),list}}
+  // the water's shape, for sharp reflections
+  const mask=document.createElement('canvas');mask.width=w;mask.height=h;const mg=mask.getContext('2d'),mi=mg.createImageData(w,h);
+  for(let k=0;k<list.length;k+=3)mi.data[((list[k+1]-y0)*w+list[k]-x0)*4+3]=255;mg.putImageData(mi,0,0);
+  return{layer,color,hd:!!hd,mask,x0,y0,w,h,c,g,im:g.createImageData(w,h),list}}
 function buildGeometry(st){
   const scn=SCENES[st.scene]||Object.values(SCENES)[0];for(const k in G)delete G[k];
   SEED=st.seed;rs=st.seed*7919+17;const HZ=G.HZ=Math.round(H*.5);
   LT={sun:[1,1,1],amb:[.3,.3,.3],haze:[.5,.5,.5],cc:new Map()};
   const o=scn.build({seed:st.seed,opt:st.opt??scn.option?.def},S);
   G.scene=scn;G.layers=o.layers;G.horizon=o.horizon??148;G.keyColors=o.keyColors||(()=>({}));
-  G.overlays=(o.overlays||[]).map(v=>overlay(v.list,v.layer,v.color)).filter(Boolean);
+  G.overlays=(o.overlays||[]).map(v=>overlay(v.list,v.layer,v.color,v.hd)).filter(Boolean);
   G.refl=o.reflection?{y0:o.reflection.y0,o:Math.round(CP*G.layers[o.reflection.layer].f*.5)}:null;
   G.mistB=o.mist||null;G.spray=o.spray||null;
   const n=G.layers.length;G.snowLayers=o.snowLayers||[n-3,n-2,n-1];
@@ -201,7 +204,7 @@ function reflect(K2,x,y,t){const y0=G.refl.y0,kk=Math.max(0,Math.min(H-y0,y-y0))
   return (kk>4&&vn(x*.07-t*.05,(kk-t*(.5+kk*.012))*.45)>.8?K2.glint:K2.rows)[kk][ref]}
 
 // ---------- the engine ----------
-const E={hour:13,time:0,camT:0,wv:{cov:.22,snow:0,wind:0,haze:0,mist:0},mix:[],cloudX:0,mistX:0,skyKey:'',cloudKey:'',mistKey:'',ready:false};
+const E={hdRefl:false,hour:13,time:0,camT:0,wv:{cov:.22,snow:0,wind:0,haze:0,mist:0},mix:[],cloudX:0,mistX:0,skyKey:'',cloudKey:'',mistKey:'',ready:false};
 const WX={clear:{n:'Clear',cov:.22,snow:0,wind:0,haze:0,mist:0},light:{n:'Light snow',cov:.55,snow:1,wind:8,haze:.08,mist:.1},storm:{n:'Snowstorm',cov:.96,snow:3,wind:55,haze:.45,mist:.45},mist:{n:'Valley mist',cov:.35,snow:0,wind:2,haze:.26,mist:1}};
 let parts=[],spray=[];
 function setup(st){setPal(st.pal);buildGeometry(st);for(const n in K)delete K[n];E.mix=[];E.fl=null;E.cloudKey=E.mistKey=E.skyKey='';
@@ -240,6 +243,22 @@ function drawOverlay(O,ka,kb,lv,t){const D=O.im.data,L=O.list,rgb=PAL.rgb,fn=O.c
   for(let k=0;k<L.length;k+=3){const x=L[k],y=L[k+1],K2=BY[(y&3)*4+(x&3)]<lv?kb:ka,v=fn(L[k+2],x,y,t,K2);
     const q=rgb[v],o=((y-O.y0)*O.w+(x-O.x0))*4;D[o]=q[0]*255;D[o+1]=q[1]*255;D[o+2]=q[2]*255;D[o+3]=255}
   O.g.putImageData(O.im,0,0);return O.c}
+// sharp reflections (optional): the live frame above the water, mirrored at screen resolution in full colour,
+// rippling by fractions of an art pixel, tinted like the water and cut to the water's pixel-art shape
+function drawHD(ctx,sc,O,X0,t){const w=O.w*sc,h=O.h*sc,Y0=O.y0*sc,y0s=G.refl.y0*sc,src=ctx.canvas;
+  let c=E.hdC;if(!c||c.width!==w||c.height!==h){c=E.hdC=document.createElement('canvas');c.width=w;c.height=h}
+  const g=c.getContext('2d');g.globalCompositeOperation='source-over';g.clearRect(0,0,w,h);g.imageSmoothingEnabled=true;g.imageSmoothingQuality='high';
+  for(let r=0;r<h;r++){const yd=Y0+r+.5,kk=(yd-y0s)/sc;if(kk<0)continue;
+    const amp=Math.min(1.6,kk*.03)*sc,dx=(Math.sin(kk*.22-t*.55)*.6+Math.sin(kk*.09-t*.3+1.3)*.25+Math.sin(kk*.61-t*.9)*.15)*amp;
+    const sy=y0s-(yd-y0s)*1.35;if(sy<1)continue;g.drawImage(src,X0+dx,sy-.675,w,1.35,0,r,w,1)}
+  // the water's own colour, deeper toward the viewer
+  const k0=(Y0-y0s)/sc,k1=k0+O.h,gr=g.createLinearGradient(0,0,0,h);gr.addColorStop(0,'rgba(13,26,41,'+(.38+Math.min(.2,Math.max(0,k0)/400))+')');gr.addColorStop(1,'rgba(13,26,41,'+(.38+Math.min(.2,k1/400))+')');
+  g.fillStyle=gr;g.fillRect(0,0,w,h);
+  // fine glints drifting downstream
+  g.fillStyle='rgba(255,255,255,.3)';const L=O.list,gw=Math.max(2,sc*1.6),gh=Math.max(1,Math.round(sc/3));
+  for(let k=0;k<L.length;k+=3){const x=L[k],y=L[k+1],kk=y-G.refl.y0;if(kk>4&&vn(x*.07-t*.05,(kk-t*(.5+kk*.012))*.45)>.8)g.fillRect((x-O.x0)*sc+((x*7+y*3)%sc),(y-O.y0)*sc+((x+y*5)%sc),gw,gh)}
+  g.globalCompositeOperation='destination-in';g.imageSmoothingEnabled=false;g.drawImage(O.mask,0,0,w,h);g.globalCompositeOperation='source-over';
+  ctx.drawImage(c,X0,Y0)}
 // sun and moon on their arcs, setting behind the scene's horizon; hidden by heavy cloud
 function bodies(){const h=((E.hour%24)+24)%24,out=[],hz=G.horizon;
   if(h>RISE-.4&&h<SET+.4){const p=(h-RISE)/(SET-RISE),e=Math.sin(Math.PI*cl(p));out.push({sun:1,x:W*(.12+.76*p),y:hz-e*(hz-26),r:9,e})}
@@ -283,7 +302,7 @@ function render(ctx,sc,cam,glide=true){if(!G.layers)return;const bl=blend();if(!
   drawClouds(A,B,lv);wrap(E.cloudC,E.cloudX);
   G.layers.forEach((o,j)=>{const fogLv=fq(wv.haze*o.fog*1.25);
     draw(mixLayer(j+1,k=>k.layers[j],o.L.w,A,B,lv,fogLv,fogC),o.f);
-    for(const O of G.overlays)if(O.layer===j)ctx.drawImage(drawOverlay(O,A,B,lv,t),O.x0*sc-pos(o.f),O.y0*sc,O.w*sc,O.h*sc);
+    for(const O of G.overlays)if(O.layer===j){const X0=O.x0*sc-pos(o.f);if(E.hdRefl&&O.hd&&G.refl)drawHD(ctx,sc,O,X0,t);else ctx.drawImage(drawOverlay(O,A,B,lv,t),X0,O.y0*sc,O.w*sc,O.h*sc)}
     if(G.spray&&G.spray.layer===j){const c=E.sprayC,g=c.getContext('2d');g.clearRect(0,0,c.width,c.height);
       for(const s of spray){const a=s.life<.15?s.life/.15:1-(s.life-.15)/.85,r=s.r*(1+s.life*1.5);
         for(let y=Math.floor(s.y-r);y<=s.y+r;y++)for(let x=Math.floor(s.x-r);x<=s.x+r;x++){const d=Math.hypot(x-s.x,y-s.y)/r;if(d>1)continue;const v=(1-d)*a*1.3;if(v>bay(x,y)){g.fillStyle=PAL.css[v>.7?dom.spray:dom.spray2];g.fillRect(x,y,1,1)}}}

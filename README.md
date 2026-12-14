@@ -16,6 +16,7 @@ Animated pixel art winter landscapes, drawn entirely in code at 640×360. They r
 - **Weather.** Pick Clear, Light snow, Snowstorm or Valley mist, or choose Automatic for random weather that lasts for stretches of the day. Changes ease in instead of switching instantly.
 - **Palettes.** Every colour except the sky gradient is snapped to one [Lospec](https://lospec.com/palette-list) palette, chosen in Lab colour space. There are 13 palettes, from 8 to 256 colours.
 - **Scene links.** The page address holds the whole setup, so a link opens exactly the same view. For example, `#falls-cycle5-1300-auto-frozen-resurrect64-11-still` reads as scene, mode and cycle length, time, weather, scene option, palette, seed and camera. Links without the scene in front open Frozen Falls.
+- **Sharp reflections.** Off by default. When on, water mirrors the live frame at full screen resolution and in full colour, with ripples finer than an art pixel. The water keeps its pixel-art outline. Scene links mark it with `-hd` at the end.
 - **4K export.** Save the current frame as a 3840×2160 PNG, exactly 6× the art.
 
 Press **H**, or use the button in the corner, to show or hide the controls.
@@ -92,7 +93,7 @@ The engine relights the geometry for 26 times of day, then blends between them. 
 
 ### Overlays: water and other moving pixels
 
-An overlay lists pixels as `[x, y, kind, x, y, kind, ...]` on one layer. Its `color(kind, x, y, t, K)` function returns a palette index every frame, where `t` is the time in seconds and `K` is the current light key. The waterfall in `src/scenes/falls.js` scrolls noise down the channel. Both water scenes use `S.reflect`.
+An overlay lists pixels as `[x, y, kind, x, y, kind, ...]` on one layer. Its `color(kind, x, y, t, K)` function returns a palette index every frame, where `t` is the time in seconds and `K` is the current light key. Add `hd: true` to a reflection overlay so the Sharp reflections switch can draw it at screen resolution. The waterfall in `src/scenes/falls.js` scrolls noise down the channel. Both water scenes use `S.reflect`.
 
 Snow falls on the last three layers. Fog thickens toward the back by each layer's `fog` weight.
 

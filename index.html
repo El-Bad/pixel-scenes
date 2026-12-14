@@ -66,6 +66,7 @@ code{font:12px "Geist Mono",monospace;color:#d8cfc6;overflow-wrap:anywhere}
     <div class="row" data-k="pal"></div>
     <div class="sw" id="sw"></div>
     <div class="row" data-k="cam"></div>
+    <div class="row"><button class="o" type="button" id="hd" aria-pressed="false">Sharp reflections</button></div>
     <div class="row"><button class="o" type="button" id="seed">Draw a new one</button><button class="o" type="button" id="fs">Go fullscreen</button><button class="o" type="button" id="save">Save 4K wallpaper</button></div>
   </div>
   <div class="grp">
@@ -92,15 +93,15 @@ const OPTS={mode:[['cycle','Day cycle'],['hold','Hold'],['real','Real time, '+F.
 const PAL=Object.fromEntries(OPTS.pal);
 const optsFor=id=>{const o=F.SCENES[id].option;return o?Object.entries(o.values):[['-','Default']]};
 const optDef=id=>F.SCENES[id].option?.def||'-';
-let st={scene:'falls',mode:'cycle',len:'5',hour:13,weather:'auto',opt:'frozen',pal:'resurrect64',seed:11,cam:'still',paused:false};
+let st={scene:'falls',mode:'cycle',len:'5',hour:13,weather:'auto',opt:'frozen',pal:'resurrect64',seed:11,cam:'still',hd:false,paused:false};
 OPTS.opt=optsFor(st.scene);
 // #scene-mode-hhmm-weather-option-palette-seed-camera, e.g. #falls-cycle5-1300-auto-frozen-resurrect64-11-still
-// (links without the scene in front are Frozen Falls links from before scenes existed)
+// (links without the scene in front are Frozen Falls links from before scenes existed; -hd on the end turns on sharp reflections)
 const hhmm=h=>{const m=Math.round(((h%24)+24)%24*60)%1440;return String(Math.floor(m/60)).padStart(2,'0')+String(m%60).padStart(2,'0')};
-const toHash=()=>[st.scene,st.mode==='cycle'?'cycle'+st.len:st.mode,hhmm(st.hour),st.weather,st.opt,st.pal,st.seed,st.cam].join('-');
+const toHash=()=>[st.scene,st.mode==='cycle'?'cycle'+st.len:st.mode,hhmm(st.hour),st.weather,st.opt,st.pal,st.seed,st.cam].concat(st.hd?['hd']:[]).join('-');
 function fromHash(h){let p=(h||'').replace(/^#/,'').split('-');if(!F.SCENES[p[0]])p=['falls',...p];if(p.length<7)return false;const m=/^(cycle)(\d+)$|^(hold|real)$/.exec(p[1]);
   if(!m||!/^\d{4}$/.test(p[2])||!OPTS.weather.some(o=>o[0]===p[3])||!optsFor(p[0]).some(o=>o[0]===p[4])||!PAL[p[5]]||!/^\d+$/.test(p[6]))return false;
-  Object.assign(st,{scene:p[0],mode:m[1]?'cycle':m[3],len:m[2]&&OPTS.len.some(o=>o[0]===m[2])?m[2]:st.len,hour:+p[2].slice(0,2)+(+p[2].slice(2))/60,weather:p[3],opt:p[4],pal:p[5],seed:+p[6],cam:OPTS.cam.some(o=>o[0]===p[7])?p[7]:st.cam});return true}
+  Object.assign(st,{scene:p[0],mode:m[1]?'cycle':m[3],len:m[2]&&OPTS.len.some(o=>o[0]===m[2])?m[2]:st.len,hour:+p[2].slice(0,2)+(+p[2].slice(2))/60,weather:p[3],opt:p[4],pal:p[5],seed:+p[6],cam:OPTS.cam.some(o=>o[0]===p[7])?p[7]:st.cam,hd:p[8]==='hd'});return true}
 try{const s=JSON.parse(localStorage.getItem('pixelscenes1')||'null');if(s&&!location.hash)fromHash('#'+s)}catch(e){}
 fromHash(location.hash);
 let lastHash='';const saveHash=()=>{const h=toHash();if(h===lastHash)return;lastHash=h;try{history.replaceState(null,'','#'+h)}catch(e){}try{localStorage.setItem('pixelscenes1',h)}catch(e){}$('code').textContent='#'+h};
@@ -122,6 +123,7 @@ document.querySelectorAll('[data-k]').forEach(el=>{const k=el.dataset.k;fill(el)
     if((k==='scene'||k==='opt'||k==='pal')&&was!==st[k])rebuild();ui()})});
 $('hour').addEventListener('input',e=>{st.hour=+e.target.value/60;if(st.mode==='real')st.mode='hold';ui()});
 $('play').addEventListener('click',()=>{st.paused=!st.paused;ui()});
+$('hd').addEventListener('click',()=>{st.hd=!st.hd;ui()});
 $('seed').addEventListener('click',()=>{st.seed=Math.floor(Math.random()*1e6);rebuild();ui()});
 $('fs').addEventListener('click',()=>{(document.fullscreenElement?document.exitFullscreen():$('stage').requestFullscreen()).catch(()=>{$('note').textContent='Fullscreen is blocked here. Open the page in its own tab.'})});
 $('copy').addEventListener('click',async()=>{const inFrame=window.top!==window,link=(inFrame&&SHARE_URL?SHARE_URL:location.href.split('#')[0])+'#'+toHash();
@@ -131,7 +133,7 @@ const fmt=h=>{h=((h%24)+24)%24;let H12=Math.floor(h)%12||12;const m=Math.floor((
 let real=null,realAt=0;
 function ui(){
   const sc0=F.SCENES[st.scene];OPTS.opt=optsFor(st.scene);const or=$('optrow');if(or.dataset.for!==st.scene){or.dataset.for=st.scene;fill(or)}or.style.display=sc0.option?'':'none';
-  $('seed').textContent=sc0.newSeed||'Draw a new one';
+  $('seed').textContent=sc0.newSeed||'Draw a new one';$('hd').setAttribute('aria-pressed',String(st.hd));F.E.hdRefl=st.hd;
   document.querySelectorAll('[data-k] button').forEach(b=>b.setAttribute('aria-pressed',String(b.dataset.v===String(st[b.parentElement.dataset.k]))));
   $('lens').style.display=st.mode==='cycle'?'':'none';$('play').style.display=st.mode==='real'?'none':'';
   $('play').textContent=st.paused?'Run the clock':'Pause the clock';

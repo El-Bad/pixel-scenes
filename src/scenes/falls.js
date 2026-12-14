@@ -117,7 +117,7 @@ PixelScenes.register({
           const d=Math.abs(x-cx3-Math.sin(y*.09)*1.5);if(d<fw&&vn(x*.35+t*.25,y*.9-t*.6)>.3+d*.06)return c.bright;
           const r=Math.hypot(x-cx3,(y-250)*4.5);return Math.sin(r*.4-t*1.1)>.86&&vn(x*.2,y*.5+t*.12)>.35?c.mid:c.deep}},
         // the creek mirrors the scene above it
-        {layer:3,list:creek,color:(kind,x,y,t,K)=>S.reflect(K,x,y,t)}],
+        {layer:3,list:creek,color:(kind,x,y,t,K)=>S.reflect(K,x,y,t),hd:true}],
       reflection:{layer:3,y0:y0w},
       spray:{layer:2,x:cx3,y:240,spread:60,count:thaw?70:34},
       mist:{layer:2,y0:186,h:92,center:232}};

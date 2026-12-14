@@ -39,7 +39,7 @@ PixelScenes.register({
     return{
       layers:[{L:far,f:.04,fog:1},{L:mid,f:.15,fog:.6},{L:pond,f:.3,fog:.3},{L:near,f:.9,fog:.05}],
       horizon:180,                                   // the sun and moon set behind this height
-      overlays:[{layer:2,list:water,color:(kind,x,y,t,K)=>S.reflect(K,x,y,t)}],
+      overlays:[{layer:2,list:water,color:(kind,x,y,t,K)=>S.reflect(K,x,y,t),hd:true}],
       reflection:{layer:2,y0},
       mist:{layer:1,y0:170,h:80,center:215}};
   }

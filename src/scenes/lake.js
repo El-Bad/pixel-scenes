@@ -46,7 +46,7 @@ PixelScenes.register({
     return{
       layers:[{L:l1,f:.03,fog:1},{L:l2,f:.08,fog:.8},{L:l3,f:.16,fog:.55},{L:l4,f:.3,fog:.3},{L:l5,f:.6,fog:.12},{L:l6,f:.95,fog:.04}],
       horizon:176,
-      overlays:[{layer:3,list:water,color:(kind,x,y,t,K)=>S.reflect(K,x,y,t)}],
+      overlays:[{layer:3,list:water,color:(kind,x,y,t,K)=>S.reflect(K,x,y,t),hd:true}],
       reflection:{layer:3,y0},
       mist:{layer:3,y0:176,h:80,center:220}};
   }
