@@ -9,13 +9,23 @@ const hx=h=>[parseInt(h.slice(0,2),16)/255,parseInt(h.slice(2,4),16)/255,parseIn
 const lab=c=>{const f=v=>v<=.04045?v/12.92:((v+.055)/1.055)**2.4;const r=f(c[0]),g=f(c[1]),b=f(c[2]);
   let X=(r*.4124+g*.3576+b*.1805)/.95047,Y=r*.2126+g*.7152+b*.0722,Z=(r*.0193+g*.1192+b*.9505)/1.08883;
   const t=v=>v>.008856?Math.cbrt(v):7.787*v+16/116;X=t(X);Y=t(Y);Z=t(Z);return[116*Y-16,500*(X-Y),200*(Y-Z)]};
-let PAL;
-function setPal(name){const hex=PALS[name].split(' ');PAL={name,hex,rgb:hex.map(hx),lab:hex.map(h=>lab(hx(h))),css:hex.map(h=>'#'+h),cache:new Map(),dc:new Map()}}
+let PAL,outputPal;
+function palette(name,hex){return{name,hex,rgb:hex.map(hx),lab:hex.map(h=>lab(hx(h))),css:hex.map(h=>'#'+h),cache:new Map(),dc:new Map()}}
+// Tiny palettes are single ramps. Keep the intermediate light levels until
+// the sky, mist and reflections have been composited, then print by value.
+function setPal(name,strict=false){
+  outputPal=palette(name,PALS[name].split(' '));
+  PAL=strict&&outputPal.rgb.length<=8
+    ?palette('values',Array.from({length:64},(_,i)=>Math.round(i*255/63).toString(16).padStart(2,'0').repeat(3)))
+    :outputPal;
+  outputPal.strict=strict}
 const d2=(a,b)=>(a[0]-b[0])**2+(a[1]-b[1])**2+(a[2]-b[2])**2;
 const cl=v=>v<0?0:v>1?1:v;
 const key=c=>(Math.round(cl(c[0])*63)<<12)|(Math.round(cl(c[1])*63)<<6)|Math.round(cl(c[2])*63);
-function snap(c){const k=key(c);let v=PAL.cache.get(k);if(v!==undefined)return v;
-  const L=lab(c);let bi=0,bd=1e9;for(let i=0;i<PAL.lab.length;i++){const d=d2(L,PAL.lab[i]);if(d<bd){bd=d;bi=i}}PAL.cache.set(k,bi);return bi}
+function inkDistance(a,b){return d2(a,b)+1.6*(a[0]-b[0])**2}
+function snap(c){if(PAL!==outputPal)return Math.round(cl(.2126*c[0]+.7152*c[1]+.0722*c[2])*63);
+  const k=key(c);let v=PAL.cache.get(k);if(v!==undefined)return v;
+  const L=lab(c);let bi=0,bd=1e9;for(let i=0;i<PAL.lab.length;i++){const d=outputPal.strict?inkDistance(L,PAL.lab[i]):d2(L,PAL.lab[i]);if(d<bd){bd=d;bi=i}}PAL.cache.set(k,bi);return bi}
 function pair(c){const k=key(c);let v=PAL.dc.get(k);if(v)return v;
   const L=lab(c);let a=0,ad=1e9,b=0,bd=1e9;for(let i=0;i<PAL.lab.length;i++){const d=d2(L,PAL.lab[i]);if(d<ad){b=a;bd=ad;a=i;ad=d}else if(d<bd){b=i;bd=d}}
   const A=PAL.lab[a],B=PAL.lab[b],ab=d2(A,B)||1,t=Math.max(0,Math.min(1,((L[0]-A[0])*(B[0]-A[0])+(L[1]-A[1])*(B[1]-A[1])+(L[2]-A[2])*(B[2]-A[2]))/ab));
@@ -172,7 +182,7 @@ function buildGeometry(st){
   const scn=SCENES[st.scene]||Object.values(SCENES)[0];for(const k in G)delete G[k];
   SEED=st.seed;rs=st.seed*7919+17;const HZ=G.HZ=Math.round(H*.5);
   LT={sun:[1,1,1],amb:[.3,.3,.3],haze:[.5,.5,.5],cc:new Map()};
-  const o=scn.build({seed:st.seed,opt:st.opt??scn.option?.def},S);
+  const o=scn.build({seed:st.seed,opt:st.opt??scn.option?.def,strict:outputPal.strict,ramp:PAL!==outputPal?outputPal.rgb.length:0},S);
   G.scene=scn;G.layers=o.layers;G.horizon=o.horizon??148;G.keyColors=o.keyColors||(()=>({}));
   G.overlays=(o.overlays||[]).map(v=>overlay(v.list,v.layer,v.color,v.hd)).filter(Boolean);
   G.art=o.art;
@@ -215,7 +225,7 @@ function reflect(K2,x,y,t){const y0=G.refl.y0,kk=Math.max(0,Math.min(H-y0,y-y0))
 const E={hdRefl:false,hour:13,time:0,camT:0,wv:{cov:.22,snow:0,wind:0,haze:0,mist:0,dust:0},mix:[],cloudX:0,mistX:0,skyKey:'',cloudKey:'',mistKey:'',ready:false};
 const WX={clear:{n:'Clear',cov:.22,snow:0,wind:0,haze:0,mist:0},light:{n:'Light snow',cov:.55,snow:1,wind:8,haze:.08,mist:.1},storm:{n:'Snowstorm',cov:.96,snow:3,wind:55,haze:.45,mist:.45},mist:{n:'Valley mist',cov:.35,snow:0,wind:2,haze:.26,mist:1}};
 let parts=[],spray=[];
-function setup(st){setPal(st.pal);buildGeometry(st);E.smoke=[];G.smokeE.forEach(e=>e.acc=Math.random());for(let k=0;k<400;k++)stepSmoke(1/20,0);for(const n in K)delete K[n];E.mix=[];E.fl=null;E.cloudKey=E.mistKey=E.skyKey='';
+function setup(st){setPal(st.pal,st.strict);buildGeometry(st);E.smoke=[];G.smokeE.forEach(e=>e.acc=Math.random());for(let k=0;k<400;k++)stepSmoke(1/20,0);for(const n in K)delete K[n];E.mix=[];E.fl=null;E.cloudKey=E.mistKey=E.skyKey='';
   E.cloudC=document.createElement('canvas');E.cloudC.width=G.CW;E.cloudC.height=G.HZ;
   if(G.mistB){E.mistC=document.createElement('canvas');E.mistC.width=G.MW;E.mistC.height=G.mistB.h}
   E.starC=document.createElement('canvas');E.starC.width=W;E.starC.height=H;E.lastTw=-1;
@@ -351,21 +361,64 @@ function render(ctx,sc,cam,glide=true){if(!G.layers)return;const bl=blend();if(!
       if(glide)ctx.fillRect(Math.round(x*sc),Math.round(p.y*sc),p.z*sc,p.z*sc);else ctx.fillRect(Math.floor(x)*sc,Math.floor(p.y)*sc,p.z*sc,p.z*sc)}})}
 
 // ---------- true palette: every pixel of a finished frame in the palette ----------
-// The renderer keeps a few things outside the palette on purpose: the sky gradient, see-through effects (aurora, mist,
-// glows, smoke, water tint) and sharp reflections. snapFrame(ctx) snaps a frame drawn at 1x to the palette, with 4x4
-// ordered dithering between each colour's two nearest inks (in Lab, like snap), through a lookup by 15-bit colour.
-// Read it back from a canvas made with { willReadFrequently: true }: from a GPU-backed one it is several times slower.
-const BY8=Uint8Array.from(BY,v=>Math.floor((v+.5)/16*255));let SF=null;
-function sfPair(k){const L=lab([((k>>10)*8+4)/255,(((k>>5)&31)*8+4)/255,((k&31)*8+4)/255]);let a=0,ad=1e9,b=0,bd=1e9;
-  for(let i=0;i<PAL.lab.length;i++){const d=d2(L,PAL.lab[i]);if(d<ad){b=a;bd=ad;a=i;ad=d}else if(d<bd){b=i;bd=d}}if(PAL.lab.length<2)b=a;
-  const A=PAL.lab[a],B=PAL.lab[b],ab=d2(A,B)||1,t=cl(((L[0]-A[0])*(B[0]-A[0])+(L[1]-A[1])*(B[1]-A[1])+(L[2]-A[2])*(B[2]-A[2]))/ab);
-  SF.a[k]=a;SF.b[k]=b;SF.t[k]=Math.round(t*255);SF.done[k]=1}
-function snapFrame(g){if(!PAL||!G.layers)return;if(!SF||SF.pal!==PAL)SF={pal:PAL,px:Uint32Array.from(PAL.rgb,c=>(255<<24|Math.round(c[2]*255)<<16|Math.round(c[1]*255)<<8|Math.round(c[0]*255))>>>0),
-  a:new Uint8Array(32768),b:new Uint8Array(32768),t:new Uint8Array(32768),done:new Uint8Array(32768)};
-  const {px,a,b,t,done}=SF,w=g.canvas.width,h=g.canvas.height,im=g.getImageData(0,0,w,h),d=new Uint32Array(im.data.buffer);
-  for(let y=0,i=0;y<h;y++){const by=(y&3)<<2;for(let x=0;x<w;x++,i++){const v=d[i],k=((v>>3)&31)<<10|((v>>11)&31)<<5|((v>>19)&31);
-    if(!done[k])sfPair(k);d[i]=px[t[k]>BY8[by|(x&3)]?b[k]:a[k]]}}
-  g.putImageData(im,0,0)}
+// Keep a solid core around each ink. Only the transitions are stippled.
+function valueRamp(pal,px){
+  const order=pal.lab.map((_,i)=>i).sort((a,b)=>pal.lab[a][0]-pal.lab[b][0]);
+  return Uint32Array.from({length:256*32},(_,i)=>{
+    const value=(i>>5)*(order.length-1)/255,threshold=(BY[i&15]+.5)/16;
+    return px[order[Math.floor(value+.5+(.5-threshold)*((i&16) ? .22 : .42))]]})}
+const channel=Uint8Array.from({length:256},(_,i)=>Math.min(63,(i+2)>>2));
+const rgbKey=v=>channel[v&255]<<12|channel[v>>8&255]<<6|channel[v>>16&255];
+function frameTable(pal){
+  const px=Uint32Array.from(pal.rgb,c=>(255<<24|Math.round(c[2]*255)<<16|Math.round(c[1]*255)<<8|Math.round(c[0]*255))>>>0);
+  if(pal!==PAL)return{px,ramp:valueRamp(pal,px)};
+  // Cache the two ink indices and coverage together. An existing palette
+  // pixel is already finished, even if its 6-bit cell centre isn't exact.
+  // The high bit marks a populated cell; the low three bytes hold a, b
+  // and the number of pixels out of sixteen that should use b.
+  const pairs=new Uint32Array(1<<18);
+  px.forEach((v,i)=>pairs[rgbKey(v)]=0x80000000|i);
+  return{px,pairs}}
+function framePair(k,inks){
+  const c=lab([(k>>12)*4/255,((k>>6)&63)*4/255,(k&63)*4/255]);
+  let a=0,error=Infinity;
+  for(let i=0;i<inks.length;i++){const d=inkDistance(c,inks[i]);if(d<error){error=d;a=i}}
+  // The second nearest ink may be on the same side of the target. Prefer
+  // a mix that brackets it, penalising widely separated, noisy pairs.
+  const A=inks[a],dl=2.6*(c[0]-A[0]),da=c[1]-A[1],db=c[2]-A[2];
+  let b=a,coverage=0,best=0;
+  if(error>4)for(let i=0;i<inks.length;i++){
+    const B=inks[i],dot=dl*(B[0]-A[0])+da*(B[1]-A[1])+db*(B[2]-A[2]);
+    if(dot<=0)continue;
+    const span=inkDistance(A,B),t=dot/span;
+    const gain=dot*t-(.18+span/4300)*span*t*(1-t);
+    if(gain>best){best=gain;b=i;coverage=Math.round(16*cl((t-.09)/.82))}}
+  // Keep the same dots lit as a gradient crosses its midpoint.
+  if(coverage&&b<a){const tmp=a;a=b;b=tmp;coverage=16-coverage}
+  return 0x80000000|coverage<<16|b<<8|a}
+// Read from a 1x canvas made with {willReadFrequently:true}. An embedder
+// displaying at 1x can write directly to a different canvas.
+function snapFrame(g,dest=g){
+  if(!outputPal||!G.layers)return;
+  const {px,ramp,pairs}=outputPal.frame||(outputPal.frame=frameTable(outputPal));
+  const w=g.canvas.width,h=g.canvas.height,im=g.getImageData(0,0,w,h),d=new Uint32Array(im.data.buffer);
+  const water=G.refl?.y0??h;
+  for(let y=0,i=0;y<h;y++){
+    // Stagger short horizontal runs on the water instead of a checkerboard.
+    const wet=y>=water,row=(y&3)*4,shift=wet?2:0,offset=wet?Math.floor(hash2(y,11)*16):0;
+    for(let x=0;x<w;x++,i++){
+      const v=d[i],cell=row|((x+offset)>>shift&3);
+      if(ramp){
+        const value=(54*(v&255)+183*(v>>8&255)+19*(v>>16&255))>>8;
+        d[i]=ramp[value<<5|(wet?16:0)|cell];
+      }else{
+        const k=rgbKey(v),pair=pairs[k]||(pairs[k]=framePair(k,outputPal.lab));
+        const coverage=pair>>16&255,threshold=wet?3*coverage-16:coverage;
+        d[i]=px[BY[cell]<threshold?(pair>>8&255):(pair&255)];
+      }
+    }
+  }
+  dest.putImageData(im,0,0)}
 
 // ---------- weather: fixed or automatic ----------
 const WAUTO={seg:null,left:0};
@@ -392,5 +445,5 @@ function realToNominal(r){const {now,rise,noon,set}=r;if(now>=rise&&now<=set)ret
   const rr=now<rise?now+24:now;return (SET+(rr-set)/(rise+24-set)*(RISE+24-SET))%24}
 
 window.PixelScenes={W,H,S,PALS,KEYS,WX,E,G,SCENES,PLACE,register,setup,makeKey,missingKeys,update,render,stepWeather,sunNow,realToNominal,pairAt,WAUTO,KDEF,snapFrame,
-  palette:()=>PAL,keyName:()=>{const p=anchorAt(((E.hour%24)+24)%24);return p.w<.5?KEYS[p.a].n:KEYS[p.b].n}};
+  palette:()=>outputPal,keyName:()=>{const p=anchorAt(((E.hour%24)+24)%24);return p.w<.5?KEYS[p.a].n:KEYS[p.b].n}};
 })();

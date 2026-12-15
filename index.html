@@ -128,7 +128,7 @@ function fromHash(h){let p=(h||'').replace(/^#/,'').split('-');if(!F.SCENES[p[0]
 try{const s=JSON.parse(localStorage.getItem('pixelscenes1')||'null');if(s&&!location.hash)fromHash('#'+s)}catch(e){}
 fromHash(location.hash);
 let lastHash='';const saveHash=()=>{const h=toHash();if(h===lastHash)return;lastHash=h;try{history.replaceState(null,'','#'+h)}catch(e){}try{localStorage.setItem('pixelscenes1',h)}catch(e){}$('code').textContent='#'+h};
-addEventListener('hashchange',()=>{if(location.hash.slice(1)!==toHash()){const old={...st};if(fromHash(location.hash)){if(old.scene!==st.scene||old.seed!==st.seed||old.opt!==st.opt||old.pal!==st.pal)rebuild();ui()}}});
+addEventListener('hashchange',()=>{if(location.hash.slice(1)!==toHash()){const old={...st};if(fromHash(location.hash)){if(old.scene!==st.scene||old.seed!==st.seed||old.opt!==st.opt||old.pal!==st.pal||old.tp!==st.tp)rebuild();ui()}}});
 
 // panel
 const panel=$('panel'),tog=$('toggle');
@@ -151,7 +151,7 @@ document.querySelectorAll('[data-k]').forEach(el=>{const k=el.dataset.k;fill(el)
 $('hour').addEventListener('input',e=>{st.hour=+e.target.value/60;if(st.mode==='real')st.mode='hold';ui()});
 $('play').addEventListener('click',()=>{st.paused=!st.paused;ui()});
 $('hd').addEventListener('click',()=>{st.hd=!st.hd;ui()});
-$('tp').addEventListener('click',()=>{st.tp=!st.tp;ui()});
+$('tp').addEventListener('click',()=>{st.tp=!st.tp;rebuild();ui()});
 $('seed').addEventListener('click',()=>{st.seed=Math.floor(Math.random()*1e6);rebuild();ui()});
 $('fs').addEventListener('click',()=>{(document.fullscreenElement?document.exitFullscreen():$('stage').requestFullscreen()).catch(()=>{$('note').textContent='Fullscreen is blocked here. Open the page in its own tab.'})});
 $('copy').addEventListener('click',async()=>{const inFrame=window.top!==window,link=(inFrame&&SHARE_URL?SHARE_URL:location.href.split('#')[0])+'#'+toHash();
@@ -181,9 +181,9 @@ new ResizeObserver(resize).observe(stage);
 
 // build: geometry once, the two light keys in use first, then the rest one by one
 let building=0;
-function rebuild(){const id=++building;$('load').hidden=false;$('load').textContent='Drawing the scene…';
-  setTimeout(()=>{if(id!==building)return;F.setup({scene:st.scene,seed:st.seed,opt:st.opt,pal:PAL[st.pal]});const p=F.pairAt(((st.hour%24)+24)%24);F.makeKey(p.a);if(p.b!==p.a)F.makeKey(p.b);ui();step(id)},30)}
-function step(id){if(id!==building)return;const m=F.missingKeys(),total=Object.keys(F.KDEF).length;
+function rebuild(){const id=++building;$('load').hidden=false;$('load').textContent='Drawing the scene…';$('save').disabled=true;
+  setTimeout(()=>{if(id!==building)return;F.setup({scene:st.scene,seed:st.seed,opt:st.opt,pal:PAL[st.pal],strict:st.tp});const p=F.pairAt(((st.hour%24)+24)%24);F.makeKey(p.a);if(p.b!==p.a)F.makeKey(p.b);ui();step(id)},30)}
+function step(id){if(id!==building)return;$('save').disabled=false;const m=F.missingKeys(),total=Object.keys(F.KDEF).length;
   if(!m.length){$('load').hidden=true;return}$('load').textContent=`Preparing the light, ${total-m.length} of ${total}`;
   const p=F.pairAt(((st.hour%24)+24)%24),next=m.includes(p.a)?p.a:m.includes(p.b)?p.b:m[0];setTimeout(()=>{if(id!==building)return;F.makeKey(next);step(id)},16)}
 
@@ -196,7 +196,7 @@ function frame(now){const dt=Math.min(.1,(now-last)/1000);last=now;let dtH=0;
   if(st.mode==='real'){if(!real||now-realAt>1000){real=F.sunNow();realAt=now}const h=F.realToNominal(real);dtH=dt/3600;st.hour=h}
   else if(st.mode==='cycle'&&!st.paused){dtH=dt*24/(+st.len*60);st.hour=(st.hour+dtH)%24}
   else dtH=dt/20;
-  F.E.hour=st.hour;F.stepWeather(st.weather,dt,dtH);F.update(dt,st.cam);if(st.tp)truePalette(ctx,sc);else F.render(ctx,sc,st.cam,st.cam==='glide');
+  F.E.hour=st.hour;F.stepWeather(st.weather,dt,dtH);F.update(dt,st.cam);if(F.palette()?.strict)truePalette(ctx,sc);else F.render(ctx,sc,st.cam,st.cam==='glide');
   if(!panel.hidden||now-hashT>2000){hashT=now;
     $('hour').value=Math.round(st.hour*60)%1440;
     if(st.mode==='real'&&real)$('clk').textContent=fmt(real.now),$('sub').textContent=`${F.PLACE.name} time. Sunrise ${fmt(real.rise)}, sunset ${fmt(real.set)}. ${F.keyName()}.`;

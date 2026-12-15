@@ -37,7 +37,7 @@ Favorites are also in the page's control panel. Add one to `FAVS` in `index.html
 - **Palettes.** Every colour except the sky gradient is snapped to one [Lospec](https://lospec.com/palette-list) palette, chosen in Lab colour space. There are 18 palettes, from 4 to 256 colours, listed by size.
 - **Scene links.** The page address holds the whole setup, so a link opens exactly the same view. For example, `#falls-cycle5-1300-auto-frozen-resurrect64-11-still` reads as scene, mode and cycle length, time, weather, scene option, palette, seed and camera. Links without the scene in front open Frozen Falls.
 - **Sharp reflections.** Off by default. When on, water mirrors the live frame at full screen resolution and in full colour, with ripples finer than an art pixel. The water keeps its pixel-art outline. Scene links mark it with `-hd` at the end.
-- **True palette only.** Off by default. A few things stay outside the palette on purpose: the sky gradient, see-through effects (aurora, mist, glows, smoke, the water's tint) and sharp reflections. With this on, the frame is drawn in art pixels and every pixel is snapped to the palette, with ordered dithering between the two nearest colours, so a 4-colour palette shows exactly 4 colours. Scene links mark it with `-tp` at the end.
+- **True palette only.** Off by default. Turn it on to keep everything, including the sky, aurora, mist, glows and water, in the selected palette. The scene is drawn at art resolution without sharp reflections. The 4- and 8-colour palettes map light and shadow to a ramp from darkest to lightest. Larger palettes keep solid colours intact and dither intermediate shades, with shorter horizontal marks in reflections. Scene links mark it with `-tp` at the end.
 - **4K export.** Save the current frame as a 3840×2160 PNG, exactly 6× the art.
 
 Press **H**, or use the button in the corner, to show or hide the controls.
@@ -148,7 +148,9 @@ A scene can also own its colours and moving parts instead of the lit materials: 
 
 ### True palette for embedders
 
-`PixelScenes.snapFrame(ctx)` snaps a finished frame to the current palette (dithered). Draw at scale 1 into a canvas made with `getContext('2d', { willReadFrequently: true })`, snap it, then scale it up: reading pixels back from a GPU-backed canvas is several times slower. `index.html` does this for True palette only.
+Pass `strict: true` to `PixelScenes.setup` before building light keys to use the same shading as the page. Draw at scale 1 into a canvas made with `getContext('2d', { willReadFrequently: true })`, call `PixelScenes.snapFrame(ctx)` and then scale it up with smoothing off. The final pass is required: small palettes use intermediate greys while painting. `PixelScenes.palette()` still returns the selected output colours.
+
+`snapFrame(ctx)` works on an ordinary frame too, without changing how the scene is lit. Use `snapFrame(ctx, destinationCtx)` to write directly to a separate canvas at the same size. See `index.html` for the in-place version.
 
 ### Overlays: water and other moving pixels
 
