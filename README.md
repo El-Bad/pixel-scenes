@@ -50,8 +50,13 @@ Press **H**, or use the button in the corner, to show or hide the controls.
 | **Forest Camp**: a glowing tent and a flickering campfire in a spruce clearing | Campfire burning / Fire out |
 | **Wild Valley**: untouched ranges and forested hills over a valley | Open lake / Frozen lake / Sea of fog |
 | **Moonveil Falls** (Quiet places): a waterfall into a still alpine lake, a lit cabin, northern lights after dark and its own Diamond dust weather. See [how it was made](docs/moonveil.md) | Northern lights / Starlight |
+| **Shrine Pass** (Quiet places): a stone shrine on a high pass, prayer flags in the wind, and a sea of cloud filling the valley below. Its own weather, Spindrift, sets the flags snapping | Sea of clouds / Low fog |
 
 ![All eight scenes](docs/scenes.png)
+
+| | |
+|---|---|
+| ![Shrine Pass at noon](docs/shrine-noon.png) | ![Shrine Pass at sunrise in valley mist](docs/shrine-sunrise-mist.png) |
 
 Each seed gives a different layout of the same kind of place.
 
@@ -161,6 +166,7 @@ src/scenes/cabin.js, village.js, lighthouse.js, farm.js, camp.js, wild.js
 tools/new-scene.mjs      scaffolds a scene
 tools/build-palettes.mjs rebuilds src/palettes.js
 src/scenes/moonveil.js   Moonveil Falls (Quiet places), drawn with indexed art; see docs/moonveil.md
+src/scenes/shrine.js     Shrine Pass (Quiet places), drawn the same way
 tools/preview.py         renders still studies and animated previews of a scene, headless
 ```
 
