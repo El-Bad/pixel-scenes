@@ -55,7 +55,9 @@ function colorOf(mat,lv,hz){const k=mat*1000+lv*100+hz;let v=LT.cc.get(k);if(v!=
 const tone=(mat,s)=>{const a=MAT[mat].a;return [0,1,2].map(i=>1-Math.exp(-2.1*a[i]*(LT.amb[i]+LT.sun[i]*s)))};
 
 // ---------- layers ----------
-function mkL(f,hz){const w=W+Math.ceil(CP*f)+2;return{f,w,hz,cx:W/2+CP*f/2,mat:new Uint8Array(w*H),lv:new Uint8Array(w*H),hx:new Uint8Array(w*H),nrm:new Float32Array(w*H*3),idx:new Uint8Array(w*H).fill(255)}}
+// an indexed-art layer holds only ink numbers (scene.art maps them to palette colours per light key)
+function indexedLayer(f){const w=W+Math.ceil(CP*f)+2;return{f,w,hz:0,cx:W/2+CP*f/2,mat:new Uint8Array(w*H)}}
+function mkL(f,hz){const l=indexedLayer(f),n=l.mat.length;return{...l,hz,lv:new Uint8Array(n),hx:new Uint8Array(n),nrm:new Float32Array(n*3),idx:new Uint8Array(n).fill(255)}}
 function put(l,x,y,m,d,ex=0){x=x|0;y=y|0;if(x<0||y<0||x>=l.w||y>=H)return;const i=y*l.w+x;l.mat[i]=m;l.hx[i]=ex;l.idx[i]=255;if(d===-1){l.lv[i]=255;l.nrm[i*3]=LN[0];l.nrm[i*3+1]=LN[1];l.nrm[i*3+2]=LN[2]}else l.lv[i]=lq(d)}
 function putI(l,x,y,ci){x=x|0;y=y|0;if(x<0||y<0||x>=l.w||y>=H)return;const i=y*l.w+x;l.idx[i]=ci;l.mat[i]=l.mat[i]||WATER}
 const has=(l,x,y)=>x>=0&&y>=0&&x<l.w&&y<H&&l.mat[(y|0)*l.w+(x|0)]>0;
@@ -154,7 +156,7 @@ let rs2=1;
 // the toolkit handed to a scene's build(st,S)
 const S={W,H,CP,SNOW,ROCK,GRAN,NEED,BARK,GRASS,ICE,WATER,BIRCH,BMARK,TWIG,CLOUD,WOOD,PLANK,BRED,WALL,CANVAS,GLASS,FLAME,
   R:()=>R(),hash2:(x,y)=>hash2(x,y),vn,fbm,rdg,lerp,cl,mixc,hx,lit,put,has,lq,
-  layer:mkL,spruce,birch,boulder,grass,ground,range:range_,
+  layer:mkL,indexedLayer,spruce,birch,boulder,grass,ground,range:range_,
   colorOf:(m,lv,hz)=>colorOf(m,lv,hz),tone:(m,s)=>tone(m,s),snap:c=>snap(c),haze:()=>LT.haze,
   reflect:(K,x,y,t)=>reflect(K,x,y,t)};
 
@@ -173,7 +175,8 @@ function buildGeometry(st){
   const o=scn.build({seed:st.seed,opt:st.opt??scn.option?.def},S);
   G.scene=scn;G.layers=o.layers;G.horizon=o.horizon??148;G.keyColors=o.keyColors||(()=>({}));
   G.overlays=(o.overlays||[]).map(v=>overlay(v.list,v.layer,v.color,v.hd)).filter(Boolean);
-  G.refl=o.reflection?{y0:o.reflection.y0,o:Math.round(CP*G.layers[o.reflection.layer].f*.5)}:null;
+  G.art=o.art;
+  G.refl=o.reflection?{...o.reflection,o:Math.round(CP*G.layers[o.reflection.layer].f*.5)}:null;
   G.mistB=o.mist||null;G.spray=o.spray||null;G.lights=o.lights||[];G.smokeE=o.smoke||[];G.beam=o.beam||null;
   const n=G.layers.length;G.snowLayers=o.snowLayers||[n-3,n-2,n-1];
   // independent randomness for sky details
@@ -188,15 +191,16 @@ function buildGeometry(st){
 const K={};
 function makeKey(name){const def=KDEF[name];
   LT={sun:def.sun,amb:def.amb,haze:def.haze,night:def.night||0,cc:new Map()};setLD(def.ld);
-  const k={name,night:def.night||0},stops=def.sky,HZ=G.HZ;
+  const art=G.art?.colors(def),k={name,night:def.night||0},stops=art?.sky||def.sky,HZ=G.HZ;
   const grad=y=>{const t=Math.min(1,Math.max(0,y/HZ))*(stops.length-1),i=Math.min(stops.length-2,Math.floor(t));return mixc(stops[i],stops[i+1],t-i)};k.grad=grad;
   k.layers=G.layers.map(o=>{const L=o.L,out=new Uint8Array(L.w*H).fill(255),hz0=Math.round(L.hz*20);
+    if(art){for(let i=0;i<out.length;i++)if(L.mat[i])out[i]=art.ink[L.mat[i]];return out}
     for(let i=0;i<out.length;i++){const m=L.mat[i];if(!m)continue;let lv=L.lv[i];if(lv===255){const d=L.nrm[i*3]*LD[0]+L.nrm[i*3+1]*LD[1]+L.nrm[i*3+2]*LD[2];lv=lq(d>0?d:0)}out[i]=colorOf(m,lv,Math.min(19,hz0+L.hx[i]))}return out});
-  k.c=G.keyColors(S);
+  k.c=art?art.ink.map(i=>PAL.css[i]):G.keyColors(S);
   k.fire=[snap(hx('fff0a8')),snap(hx('ffb347')),snap(hx('e8622c')),snap(hx('9c2f22'))];k.snow0=colorOf(SNOW,5,0);k.snow1=colorOf(SNOW,3,2);k.spray=snap(mixc(LT.haze,[1,1,1],.45));k.spray2=snap(mixc(LT.haze,[1,1,1],.1));
   k.mist=snap(mixc(LT.haze,[1,1,1],.2));k.fog=snap(LT.haze);k.fogS=snap(mixc(LT.haze,[.8,.82,.86],.45));k.haze=LT.haze;
   k.cloud=new Uint8Array(HZ*LV);const nm=.32+.23*k.night;for(let y=0;y<HZ;y++){const g=grad(y);for(let v=0;v<LV;v++)k.cloud[y*LV+v]=snap(mixc(PAL.rgb[colorOf(CLOUD,v,0)],g,nm))}
-  if(G.refl){// what the water mirrors: the scene above it at the middle of the pan, in palette colours
+  if(G.refl&&!G.refl.draw){// what the water mirrors: the scene above it at the middle of the pan, in palette colours
     const y0=G.refl.y0,comp=new Uint8Array(W*y0);for(let y=0;y<y0;y++){const c=grad(y);for(let x=0;x<W;x++)comp[y*W+x]=dsnap(c,x,y)}
     G.layers.forEach((o,j)=>{const L=o.L,id=k.layers[j],off=Math.round(CP*o.f*.5);for(let y=0;y<y0;y++)for(let x=0;x<W;x++){const v=id[y*L.w+x+off];if(v!==255)comp[y*W+x]=v}});k.comp=comp;
     const wt=hx('0d1a29');k.rows=[];k.glint=[];for(let kk=0;kk<=H-y0;kk++){const a=.38+Math.min(.2,kk/400),r=new Uint8Array(PAL.rgb.length),q=new Uint8Array(PAL.rgb.length);
@@ -208,7 +212,7 @@ function reflect(K2,x,y,t){const y0=G.refl.y0,kk=Math.max(0,Math.min(H-y0,y-y0))
   return (kk>4&&vn(x*.07-t*.05,(kk-t*(.5+kk*.012))*.45)>.8?K2.glint:K2.rows)[kk][ref]}
 
 // ---------- the engine ----------
-const E={hdRefl:false,hour:13,time:0,camT:0,wv:{cov:.22,snow:0,wind:0,haze:0,mist:0},mix:[],cloudX:0,mistX:0,skyKey:'',cloudKey:'',mistKey:'',ready:false};
+const E={hdRefl:false,hour:13,time:0,camT:0,wv:{cov:.22,snow:0,wind:0,haze:0,mist:0,dust:0},mix:[],cloudX:0,mistX:0,skyKey:'',cloudKey:'',mistKey:'',ready:false};
 const WX={clear:{n:'Clear',cov:.22,snow:0,wind:0,haze:0,mist:0},light:{n:'Light snow',cov:.55,snow:1,wind:8,haze:.08,mist:.1},storm:{n:'Snowstorm',cov:.96,snow:3,wind:55,haze:.45,mist:.45},mist:{n:'Valley mist',cov:.35,snow:0,wind:2,haze:.26,mist:1}};
 let parts=[],spray=[];
 function setup(st){setPal(st.pal);buildGeometry(st);E.smoke=[];G.smokeE.forEach(e=>e.acc=Math.random());for(let k=0;k<400;k++)stepSmoke(1/20,0);for(const n in K)delete K[n];E.mix=[];E.fl=null;E.cloudKey=E.mistKey=E.skyKey='';
@@ -231,7 +235,9 @@ function fogLUT(fogC,amt){const k=fogC+'|'+amt;E.fl=E.fl||new Map();let L=E.fl.g
 function mixLayer(slot,src,w,ka,kb,lv,fogLv,fogC){const key=ka.name+kb.name+lv+'|'+fogLv+'|'+fogC;let m=E.mix[slot];
   if(m&&m.key===key)return m.c;if(!m){const c=document.createElement('canvas');c.width=w;c.height=H;m=E.mix[slot]={c,g:c.getContext('2d'),im:c.getContext('2d').createImageData(w,H)}}
   m.key=key;const a=src(ka),b=src(kb),D=m.im.data,rgb=PAL.rgb,fl=fogLv?fogLUT(fogC,Math.min(.9,fogLv/16)):null;
-  for(let y=0;y<H;y++){const yb=(y&3)*4;for(let x=0;x<w;x++){const i=y*w+x,ia=a[i];if(ia===255){D[i*4+3]=0;continue}
+  // Indexed art has its own transparency mask: ink 255 is a real colour in Duel 256.
+  const mask=G.art&&G.layers[slot-1].L.mat;
+  for(let y=0;y<H;y++){const yb=(y&3)*4;for(let x=0;x<w;x++){const i=y*w+x,ia=a[i];if(mask ? !mask[i] : ia===255){D[i*4+3]=0;continue}
     let v=BY[yb+(x&3)]<lv?b[i]:ia;if(fl){const f=cl(.62+.76*(vn(x*.018+slot*9,y*.045)-.5)*1.6)*FN,fi=Math.floor(f);v=fl[Math.min(FN,fi+((BY[yb+(x&3)]+.5)/16<f-fi?1:0))][v]}const q=rgb[v],o=i*4;D[o]=q[0]*255;D[o+1]=q[1]*255;D[o+2]=q[2]*255;D[o+3]=255}}
   m.g.putImageData(m.im,0,0);return m.c}
 function drawClouds(ka,kb,lv){const cov=Math.round(E.wv.cov*100)/100,key=ka.name+kb.name+lv+'|'+cov;if(E.cloudKey===key)return;E.cloudKey=key;
@@ -319,6 +325,7 @@ function render(ctx,sc,cam,glide=true){if(!G.layers)return;const bl=blend();if(!
   const wrap=(c,o,y=0)=>{o=((o%c.width)+c.width)%c.width;const x=Math.round(o*sc);ctx.drawImage(c,-x,y*sc,c.width*sc,c.height*sc);ctx.drawImage(c,c.width*sc-x,y*sc,c.width*sc,c.height*sc)};
   const storm=wv.haze>.4,fogC=storm?dom.fogS:dom.fog,fq=v=>Math.round(16*cl(v));
   drawSky(ctx,sc,A,B,bl.p.w,wv.haze,PAL.rgb[fogC]);
+  G.art?.sky(ctx,sc,E,bodies());
   // stars by how dark it is, under thinning cloud; a few twinkle slowly
   const nightW=A.night+(B.night-A.night)*lv/16,vis=nightW*(1-cl((wv.cov-.4)*2));
   if(vis>0){const tw=Math.floor(t*4)+'|'+Math.round(vis*20);if(tw!==E.lastTw){E.lastTw=tw;const g=E.starC.getContext('2d');g.clearRect(0,0,W,H);
@@ -336,6 +343,8 @@ function render(ctx,sc,cam,glide=true){if(!G.layers)return;const bl=blend();if(!
       draw(c,o.f)}
     if(G.mistB&&G.mistB.layer===j){drawMist(dom);wrap(E.mistC,E.mistX+off(.2),G.mistB.y0)}
     drawSmoke(ctx,sc,j,o.f,pos,dom);drawLights(ctx,sc,j,pos,o.f,A,B,lv,t);
+    if(G.art)G.art.paint(ctx,sc,E,j,pos(o.f)/sc,dom.c);
+    if(G.refl?.draw&&G.refl.layer===j)G.refl.draw(ctx,sc,E,pos(o.f)/sc);
     const li=G.snowLayers.indexOf(j),n=wv.snow/3;
     if(li>=0&&n>0)for(const p of parts){if(p.li!==li||p.on>n)continue;
       ctx.fillStyle=PAL.css[p.c?dom.snow0:dom.snow1];const x=p.x-off(p.f);
@@ -348,8 +357,8 @@ function pickWeather(prev,h){const w={clear:4,light:3,storm:1.4,mist:(h>3&&h<11)
   let s=0;for(const k in w)s+=w[k];let r=Math.random()*s;for(const k in w){r-=w[k];if(r<=0)return k}return 'clear'}
 function stepWeather(mode,dtReal,dtHours){let target;
   if(mode==='auto'){if(!WAUTO.seg||WAUTO.left<=0){const k=pickWeather(WAUTO.seg?.k,E.hour),d=WDUR[k];WAUTO.seg={k};WAUTO.left=d[0]+Math.random()*(d[1]-d[0])}
-    WAUTO.left-=dtHours;target=WX[WAUTO.seg.k]}else target=WX[mode]||WX.clear;
-  const k=Math.max(dtHours/.3,dtReal/3),a=1-Math.exp(-k);for(const p in E.wv)E.wv[p]+=(target[p]-E.wv[p])*a}
+    WAUTO.left-=dtHours;target=WX[WAUTO.seg.k]}else target=G.scene?.weather?.[mode]||WX[mode]||WX.clear;
+  const k=Math.max(dtHours/.3,dtReal/3),a=1-Math.exp(-k);for(const p in E.wv)E.wv[p]+=((target[p]??0)-E.wv[p])*a}
 
 // ---------- real sun times for a place, NOAA approximation (default Denver, Colorado) ----------
 const PLACE={lat:39.7392,lon:-104.9903,tz:'America/Denver',name:'Colorado'};
