@@ -19,6 +19,10 @@ Animated pixel art winter landscapes, drawn entirely in code at 640×360. They r
 
 ![Frozen Lake in a snowstorm with sharp reflections, Duel 256](docs/favorite-lake-storm-duel256.png)
 
+**[Moonveil aurora](https://el-bad.github.io/pixel-scenes/#moonveil-hold-0215-dust-aurora-duel256-11-still-hd)**: Moonveil Falls at 2:15 AM, northern lights over the lake in diamond dust, with sharp reflections.
+
+![Moonveil Falls under the northern lights](docs/moonveil-aurora.png)
+
 Favorites are also in the page's control panel. Add one to `FAVS` in `index.html`.
 
 ## What it does
@@ -45,6 +49,7 @@ Press **H**, or use the button in the corner, to show or hide the controls.
 | **Farmstead**: a red barn, a silo and a farmhouse behind a fence | Deer in the field / Empty field |
 | **Forest Camp**: a glowing tent and a flickering campfire in a spruce clearing | Campfire burning / Fire out |
 | **Wild Valley**: untouched ranges and forested hills over a valley | Open lake / Frozen lake / Sea of fog |
+| **Moonveil Falls** (Quiet places): a waterfall into a still alpine lake, a lit cabin, northern lights after dark and its own Diamond dust weather. See [how it was made](docs/moonveil.md) | Northern lights / Starlight |
 
 ![All eight scenes](docs/scenes.png)
 
@@ -123,6 +128,10 @@ Return those from `build` as `lights`, `smoke` and `beam`. Windows (`S.GLASS`) a
 | `S.reflect(K, x, y, t)` | The colour of rippling water at `x, y`, for an overlay below `reflection.y0`. |
 | `S.colorOf(mat, level, haze)` `S.snap(rgb)` `S.tone` `S.mixc` `S.haze()` | Colours, for `keyColors`. |
 
+### Scenes that draw their own art
+
+A scene can also own its colours and moving parts instead of the lit materials: `S.indexedLayer(f)`, `art: { colors, sky, paint }`, `reflection.draw`, a `category` and `weather` of its own. Moonveil Falls uses all of them; see [docs/moonveil.md](docs/moonveil.md#what-the-engine-gained). To review a scene's artwork across lights and weathers, render studies with `python tools/preview.py <scene> ...` (Python, Playwright, Pillow).
+
 ### Overlays: water and other moving pixels
 
 An overlay lists pixels as `[x, y, kind, x, y, kind, ...]` on one layer. Its `color(kind, x, y, t, K)` function returns a palette index every frame, where `t` is the time in seconds and `K` is the current light key. Add `hd: true` to a reflection overlay so the Sharp reflections switch can draw it at screen resolution. The waterfall in `src/scenes/falls.js` scrolls noise down the channel. Every scene with open water uses `S.reflect`.
@@ -151,6 +160,8 @@ src/kit.js               buildings, props and shared scenery
 src/scenes/cabin.js, village.js, lighthouse.js, farm.js, camp.js, wild.js
 tools/new-scene.mjs      scaffolds a scene
 tools/build-palettes.mjs rebuilds src/palettes.js
+src/scenes/moonveil.js   Moonveil Falls (Quiet places), drawn with indexed art; see docs/moonveil.md
+tools/preview.py         renders still studies and animated previews of a scene, headless
 ```
 
 Scale is always a whole number, so pixels stay square. On a 4K screen each art pixel is 6×6.
