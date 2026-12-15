@@ -257,5 +257,46 @@ function mask(l, test) {
   return c;
 }
 
-S.ink = { colors, span, dot, box, at, range, fir, spruce, boulder, cairn, birch, bayer, mirror, mask, rand };
+// A waterfall's moving highlights occupy a small rectangle. Precompute the
+// pixel offsets and noise coordinates once, then upload just that rectangle.
+function waterfall(flow, brightest = 48) {
+  if (!flow.length) return () => {};
+  let x0 = Infinity, y0 = Infinity, x1 = 0, y1 = 0;
+  for (const p of flow) {
+    x0 = min(x0, p.x); x1 = max(x1, p.x);
+    y0 = min(y0, p.y); y1 = max(y1, p.y);
+  }
+  const c = document.createElement('canvas');
+  c.width = x1 - x0 + 1; c.height = y1 - y0 + 1;
+  const g = c.getContext('2d'), im = g.createImageData(c.width, c.height);
+  const pixels = new Uint32Array(im.data.buffer), count = flow.length;
+  const offsets = new Uint32Array(count), base = new Uint8Array(count);
+  const u = new Float64Array(count), v = new Float64Array(count);
+  for (let i = 0; i < count; i++) {
+    const p = flow[i];
+    offsets[i] = (p.y - y0) * c.width + p.x - x0;
+    base[i] = p.ink; u[i] = p.column * .48; v[i] = p.drop * 1.7;
+  }
+  const rgba = new Uint8ClampedArray((brightest + 1) * 4);
+  const colors = new Uint32Array(rgba.buffer);
+  let last;
+  return (ctx, t, ink) => {
+    if (last !== ink) {
+      last = ink;
+      for (let i = 1; i <= brightest; i++) {
+        const n = parseInt(ink[i].slice(1), 16);
+        rgba.set([n >> 16, n >> 8 & 255, n & 255, 255], i * 4);
+      }
+    }
+    pixels.fill(0);
+    for (let i = 0; i < count; i++) {
+      const n = vn(u[i], v[i] - t * 4.4);
+      if (n >= .53) pixels[offsets[i]] = colors[min(brightest, base[i] + (n > .75 ? 2 : 1))];
+    }
+    g.putImageData(im, 0, 0);
+    ctx.drawImage(c, x0, y0);
+  };
+}
+
+S.ink = { waterfall, colors, span, dot, box, at, range, fir, spruce, boulder, cairn, birch, bayer, mirror, mask, rand };
 })();

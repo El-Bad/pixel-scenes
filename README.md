@@ -29,15 +29,24 @@ These two began as views of [Frozen Falls](https://el-bad.github.io/pixel-scenes
 
 Favorites are also in the page's control panel. Add one to `FAVS` in `index.html`.
 
+### High Country
+
+These three variations have separate entries under **Scene** and **Favorites**. Their presets use Duel 256 and seed 11. Open the local page and choose a preset to try it.
+
+| Silverthread Falls | Glasswater Lake | Lantern Pass |
+|---|---|---|
+| ![Split falls at midday](docs/silverthread.png) | ![Snowstorm over the lake at 9 AM](docs/glasswater.png) | ![Prayer flags at dawn](docs/lanternpass.png) |
+| A five-minute day with automatic weather | A snowstorm in real time | Mist at 6:48 AM |
+
 ## What it does
 
 - **Day and night.** Drag the time of day through 24 hours, or let the day loop, with a full day lasting 1, 5, 20 or 60 minutes. The sun and moon move on arcs, stars come out as it gets dark, and the light changes colour from blue hour through dawn, midday, golden hour, sunset and dusk.
 - **Real time.** This mode follows the clock in Denver, Colorado, and that day's real sunrise and sunset (a NOAA approximation). Change `PLACE` in `src/engine.js` for another location.
-- **Weather.** Pick Clear, Light snow, Snowstorm or Valley mist, or choose Automatic for random weather that lasts for stretches of the day. Changes ease in instead of switching instantly.
+- **Weather.** Automatic shuffles the events supported by each scene and plays each one once per round. Clear skies, light snow, snowstorms, valley mist, low clouds and low fog are joined by diamond dust in Moonveil and spindrift in the passes. Water scenes freeze from the edges and always thaw next. In real time each event lasts about four to six minutes while the animation runs. A faster day shortens the wait. Changes ease over four to ten seconds. Pick an event to hold it, or choose Automatic to resume cycling.
 - **Palettes.** Every colour except the sky gradient is snapped to one [Lospec](https://lospec.com/palette-list) palette, chosen in Lab colour space. There are 13 palettes, from 8 to 256 colours.
 - **Scene links.** The page address holds the whole setup, so a link opens exactly the same view. For example, `#falls-cycle5-1300-auto-frozen-resurrect64-11-still` reads as scene, mode and cycle length, time, weather, scene option, palette, seed and camera. Links without the scene in front open Frozen Falls.
-- **Sharp reflections.** Off by default. When on, water mirrors the live frame at full screen resolution and in full colour, with ripples finer than an art pixel. The water keeps its pixel-art outline. Scene links mark it with `-hd` at the end.
-- **4K export.** Save the current frame as a 3840×2160 PNG, exactly 6× the art.
+- **Sharp reflections.** On in the default Moonveil view. When on, water mirrors the live frame at full screen resolution and in full colour, with ripples finer than an art pixel. The water keeps its pixel-art outline. Scene links mark it with `-hd` at the end.
+- **4K export.** Save the current frame as a 3840×2160 PNG, exactly 6× the art. Panoramas export at the full width of the landscape and 2160 pixels high.
 
 Press **H**, or use the button in the corner, to show or hide the controls.
 
@@ -57,14 +66,41 @@ Press **H**, or use the button in the corner, to show or hide the controls.
 | **Shrine Pass** (Quiet places): a stone shrine on a high pass, prayer flags in the wind, and a sea of cloud filling the valley below. Its own weather, Spindrift, sets the flags snapping | Sea of clouds / Low fog |
 | **Ice Gorge Falls** (Quiet places): Frozen Falls redrawn in the painted style, a waterfall in a gorge of basalt columns, a creek that mirrors it, birches and spruces | Flowing / Frozen solid |
 | **Mirror Lake** (Quiet places): Frozen Lake redrawn in the painted style, a ring of peaks over a forest shore and a lead of open water that mirrors them | Open water / Frozen over |
+| **Silverthread Falls** (High Country) with split cascades, icicles and a winding stream | Flowing / Frozen solid |
+| **Glasswater Lake** (High Country) with a red boathouse and a mountain reflected between shelves of ice | Open water / Frozen over |
+| **Lantern Pass** (High Country) with a lamp-lit shrine, moving cloud banks, prayer flags and Spindrift weather | Sea of clouds / Low fog |
 
-![All eight scenes](docs/scenes.png)
+![The original eight scenes](docs/scenes.png)
 
 | | |
 |---|---|
 | ![Shrine Pass at noon](docs/shrine-noon.png) | ![Shrine Pass at sunrise in valley mist](docs/shrine-sunrise-mist.png) |
 
 Each seed gives a different layout of the same kind of place.
+
+## Desktop wallpaper (Windows)
+
+`wallpaper/` holds a small Windows app that runs a scene as your live desktop background, behind the icons. It hosts the page in WebView2, the Edge engine that ships with Windows 10 and 11, so it needs no extra software.
+
+```powershell
+powershell -ExecutionPolicy Bypass -File wallpaper\build.ps1   # first run downloads the WebView2 SDK from nuget.org
+wallpaper\bin\PixelWallpaper.exe
+```
+
+The first launch opens **Moonveil Falls** with **Real time, Colorado**, **Automatic** weather, northern lights and sharp reflections. Later launches keep your saved choices. To restore that combination, right-click the tray snowflake and choose **Scene → Moonveil Falls, Colorado time**.
+
+Press **Ctrl+Alt+W** or double-click the tray snowflake to open the controls. Press **Esc** or the hotkey again to save and return to the desktop. The tray menu also includes common settings, presets, pause, Start with Windows and Quit. You can change the shortcut with `hotkey=` in `wallpaper\bin\PixelWallpaper.ini` and choose **Reload**.
+
+- **Renderer.** CPU mode is the default. It requests software rendering from WebView2. Windows still manages desktop composition. Hardware acceleration can be more efficient at high frame rates. Changing the renderer reloads the scene when you close the controls. In CPU mode, Moonveil draws its scenery and foreground on the pixel-art grid and gives sharp water its own native-resolution surface. Turning off sharp reflections lets the entire scene run at art resolution.
+- **Frame rate.** Choose 15, 30, 60, 120 or 144 fps. The screen refresh rate limits the actual rate. Sharp reflections use the full rendering resolution. Switching them off also reduces the cost of Moonveil's water.
+- **While covered.** The host samples desktop visibility every 600 ms. It skips fully covered panorama views. When less than 34% of each screen is visible, it caps the scene at `fps_obscured` (8 by default). With no visible samples, on lock or during a manual pause, it stops rendering, removes the mouse hook and requests lower memory use from WebView2.
+- **Memory.** All time modes keep the current two lighting keys and preload one more. Painted scenes share geometry across keys and store a small color table for each. Older scenes store surface directions only for pixels that use directional lighting.
+- **Interactive.** Moving the cursor over the desktop stirs the falling snow, and clicking throws up a flurry. Windows sends the desktop icons the input first, so the app watches the cursor with a low-level mouse hook and only reacts where the desktop itself is under it. The page side is `?wallpaper` mode: no controls, a frame-rate cap (`&fps=`), and the cursor works with the mouse too, so you can try it in a browser.
+- **Foreground snow.** Choose **Follow weather** to track snowfall in each scene, **Always** for a steady flurry, or **Off** (the default). This click-through layer appears above desktop icons and windowed apps. It hides on each display covered by a maximized or full-screen window, while the controls are open, on lock and during manual pause.
+- **Desktop clock.** Choose **Show clock**, then drag it onto either active screen. Drag the bottom-right corner to resize it, or use the size slider. The clock uses Colorado time independently of scene time. Seconds, date, five date formats and 24-hour time are configurable. Once the controls close the clock is part of the wallpaper, behind icons and apps.
+- **Displays.** Choose **Single** and pick either screen, **Duplicate** for synchronized copies of any scene, or **Separate** for a different scene on each of two monitors. Separate scenes share the clock settings, camera, palette and weather selection. Each runs its own Automatic weather cycle. The second scene uses its default scene option. **Span** draws one continuous landscape across both monitors. A ↔ marks scenes that support it, currently Moonveil Falls.
+- **Monitor alignment.** With Moonveil spanning two side-by-side screens, select **Left screen** or **Right screen** and turn on **Show guides**. Enter the lit screen height in millimeters (default 340). Use the same height for both displays of equal physical size. Positive horizontal offsets mean farther right. Positive vertical offsets mean lower. Match the horizontal guide first, then match the diagonals across the bezel gap. For a 38 mm gap, leave the left horizontal offset at zero and set the right to 38 mm. **Reset offsets** zeros both screens and keeps the screen height. The display layout, alignment and clock settings stay on this computer and are independent of scene links.
+- **Exit.** Right-click the tray snowflake and choose **Quit** to reveal the Windows background. Pause holds the current frame. If Explorer restarts, the app attaches again by itself.
 
 ## Making a new scene
 
@@ -147,7 +183,7 @@ A scene can also own its colours and moving parts instead of the lit materials: 
 
 ### Overlays: water and other moving pixels
 
-An overlay lists pixels as `[x, y, kind, x, y, kind, ...]` on one layer. Its `color(kind, x, y, t, K)` function returns a palette index every frame, where `t` is the time in seconds and `K` is the current light key. Add `hd: true` to a reflection overlay so the Sharp reflections switch can draw it at screen resolution. The waterfall in `src/scenes/falls.js` scrolls noise down the channel. Every scene with open water uses `S.reflect`.
+An overlay lists pixels as `[x, y, kind, x, y, kind, ...]` on one layer. Its `color(kind, x, y, t, K)` function returns a palette index every frame, where `t` is the time in seconds and `K` is the current light key. Add `hd: true` to a reflection overlay so the Sharp reflections switch can draw it at screen resolution. The waterfall in `src/scenes/falls.js` scrolls noise down the channel. Painted scenes use `reflection.draw` to sample the live frame instead.
 
 Snow falls on the last three layers. Fog thickens toward the back by each layer's `fog` weight.
 
@@ -161,11 +197,18 @@ To add one, save `https://lospec.com/palette-list/<slug>.hex` into `tools/palett
 node tools/build-palettes.mjs
 ```
 
+## Checking changes
+
+Run `python tools/check-scenes.py` with Playwright and Microsoft Edge installed. This exercises every scene option, automatic weather rounds, interrupted freeze and thaw, Colorado time, a mixed-resolution panorama, CPU water, the four display modes, physical monitor offsets, cursor mapping, dragging and resizing the clock, favorites, the wallpaper message interface, pause and resume, and lighting changes. It uses a simulated host and leaves your running wallpaper alone.
+
 ## Files
 
 ```
 index.html               the viewer: controls, scene links, 4K export
 src/palettes.js          generated palette list
+src/desktop-clock.js     movable and resizable desktop clock
+wallpaper/PixelWallpaper.cs   Windows desktop host, monitor layout, tray and settings
+wallpaper/SnowOverlay.cs      optional foreground snow
 src/engine.js            colour, light, layers, brushes, day cycle, weather, sky, rendering
 src/scenes/falls.js      Frozen Falls
 src/scenes/lake.js       Frozen Lake
@@ -176,6 +219,9 @@ tools/build-palettes.mjs rebuilds src/palettes.js
 src/scenes/moonveil.js   Moonveil Falls (Quiet places), drawn with indexed art; see docs/moonveil.md
 src/inkkit.js            shared inks and helpers for painted scenes (S.ink)
 src/scenes/shrine.js, gorge.js, mirrorlake.js   painted scenes built on it
+src/scenes/highcountry.js   shared mountain, tree and stone artwork for High Country
+src/scenes/silverthread.js, glasswater.js, lanternpass.js   High Country scenes
+tools/check-scenes.py    tests scene rendering and the wallpaper controls in headless Edge
 tools/preview.py         renders still studies and animated previews of a scene, headless
 ```
 

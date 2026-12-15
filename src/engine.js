@@ -3,14 +3,17 @@
 // the engine recolours that geometry into light keys through the day and composites them every frame.
 // Every colour except the sky gradient snaps to one Lospec palette. See README.md for the scene API.
 (()=>{
-const W=640,H=360,CP=72;
+const BASE_W=640,H=360,CP=72;
+let W=BASE_W;
 const PALS=Object.fromEntries(Object.entries(window.PIXEL_PALETTES||{}).map(([n,p])=>[n,p.hex]));
 const hx=h=>[parseInt(h.slice(0,2),16)/255,parseInt(h.slice(2,4),16)/255,parseInt(h.slice(4,6),16)/255];
 const lab=c=>{const f=v=>v<=.04045?v/12.92:((v+.055)/1.055)**2.4;const r=f(c[0]),g=f(c[1]),b=f(c[2]);
   let X=(r*.4124+g*.3576+b*.1805)/.95047,Y=r*.2126+g*.7152+b*.0722,Z=(r*.0193+g*.1192+b*.9505)/1.08883;
   const t=v=>v>.008856?Math.cbrt(v):7.787*v+16/116;X=t(X);Y=t(Y);Z=t(Z);return[116*Y-16,500*(X-Y),200*(Y-Z)]};
 let PAL;
-function setPal(name){const hex=PALS[name].split(' ');PAL={name,hex,rgb:hex.map(hx),lab:hex.map(h=>lab(hx(h))),css:hex.map(h=>'#'+h),cache:new Map(),dc:new Map()}}
+function setPal(name){const hex=PALS[name].split(' ');const rgb=hex.map(hx),rgba=new Uint8ClampedArray(hex.length*4);
+  rgb.forEach((c,i)=>rgba.set([c[0]*255,c[1]*255,c[2]*255,255],4*i));
+  PAL={name,hex,rgb,pixels:new Uint32Array(rgba.buffer),lab:hex.map(h=>lab(hx(h))),css:hex.map(h=>'#'+h),cache:new Map(),dc:new Map()}}
 const d2=(a,b)=>(a[0]-b[0])**2+(a[1]-b[1])**2+(a[2]-b[2])**2;
 const cl=v=>v<0?0:v>1?1:v;
 const key=c=>(Math.round(cl(c[0])*63)<<12)|(Math.round(cl(c[1])*63)<<6)|Math.round(cl(c[2])*63);
@@ -56,16 +59,10 @@ const tone=(mat,s)=>{const a=MAT[mat].a;return [0,1,2].map(i=>1-Math.exp(-2.1*a[
 
 // ---------- layers ----------
 // an indexed-art layer holds only ink numbers (scene.art maps them to palette colours per light key)
-function indexedLayer(f){const w=W+Math.ceil(CP*f)+2;return{f,w,hz:0,cx:W/2+CP*f/2,mat:new Uint8Array(w*H)}}
-function mkL(f,hz){const l=indexedLayer(f),n=l.mat.length;return{...l,hz,lv:new Uint8Array(n),hx:new Uint8Array(n),nrm:new Float32Array(n*3),idx:new Uint8Array(n).fill(255)}}
-function put(l,x,y,m,d,ex=0){x=x|0;y=y|0;if(x<0||y<0||x>=l.w||y>=H)return;const i=y*l.w+x;l.mat[i]=m;l.hx[i]=ex;l.idx[i]=255;if(d===-1){l.lv[i]=255;l.nrm[i*3]=LN[0];l.nrm[i*3+1]=LN[1];l.nrm[i*3+2]=LN[2]}else l.lv[i]=lq(d)}
-function putI(l,x,y,ci){x=x|0;y=y|0;if(x<0||y<0||x>=l.w||y>=H)return;const i=y*l.w+x;l.idx[i]=ci;l.mat[i]=l.mat[i]||WATER}
+function indexedLayer(f,top=0){const w=W+Math.ceil(CP*f)+2;return{f,w,top,hz:0,cx:W/2+CP*f/2,mat:new Uint8Array(w*(H+top))}}
+function mkL(f,hz){const l=indexedLayer(f),n=l.mat.length;return{...l,hz,lv:new Uint8Array(n),hx:new Uint8Array(n),nrm:new Float32Array(n*3)}}
+function put(l,x,y,m,d,ex=0){x=x|0;y=y|0;if(x<0||y<0||x>=l.w||y>=H)return;const i=y*l.w+x;l.mat[i]=m;l.hx[i]=ex;if(d===-1){l.lv[i]=255;l.nrm[i*3]=LN[0];l.nrm[i*3+1]=LN[1];l.nrm[i*3+2]=LN[2]}else l.lv[i]=lq(d)}
 const has=(l,x,y)=>x>=0&&y>=0&&x<l.w&&y<H&&l.mat[(y|0)*l.w+(x|0)]>0;
-function finish(l){const hz0=Math.round(l.hz*20);for(let i=0;i<l.mat.length;i++){if(l.idx[i]!==255||!l.mat[i])continue;l.idx[i]=colorOf(l.mat[i],l.lv[i],Math.min(19,hz0+l.hx[i]))}}
-function toCanvas(l,idx=l.idx){const c=document.createElement('canvas');c.width=l.w;c.height=H;const g=c.getContext('2d'),im=g.createImageData(l.w,H),d=im.data;
-  for(let i=0;i<idx.length;i++){if(idx[i]===255)continue;const q=PAL.rgb[idx[i]];d[i*4]=q[0]*255;d[i*4+1]=q[1]*255;d[i*4+2]=q[2]*255;d[i*4+3]=255}
-  g.putImageData(im,0,0);return c}
-
 // spruce: drooping tiers, needle clumps, snow on the upper side of each tier
 function spruce(l,cx,by,h,o={}){
   const big=h>34,tiers=Math.max(3,Math.round(h/(h>120?15:big?8:5))),top=by-h,crown=h*.93,tw=Math.max(1,Math.round(h*.035)),ex=o.ex||0,sn=o.snow??.55,ph0=R();
@@ -146,7 +143,8 @@ const KDEF={};const lerpA=(a,b,t)=>a.map((v,i)=>v+(b[i]-v)*t);
 for(const h of KH){const p=anchorAt(h),A=KEYS[p.a],B=KEYS[p.b],t=p.w,hc=(x,y)=>lerpA(hx(x),hx(y),t);
   KDEF['k'+h]={h,sun:lerpA(A.sun,B.sun,t),amb:lerpA(A.amb,B.amb,t),haze:hc(A.haze,B.haze),sky:A.sky.map((c,i)=>hc(c,B.sky[i])),ld:lerpA(A.ld,B.ld,t),night:(A.night||0)+((B.night||0)-(A.night||0))*t,label:t<.5?A.n:B.n}}
 // the two keys around an hour; they dissolve into each other in the middle 40% of each interval
-function pairAt(h){const hh=h<KH[0]?h+24:h,L=KH.concat([KH[0]+24]);for(let i=0;i<L.length-1;i++)if(hh<L[i+1]){const w=(hh-L[i])/(L[i+1]-L[i]);
+const keyHours=KH.concat(KH[0]+24);
+function pairAt(h){const hh=h<KH[0]?h+24:h,L=keyHours;for(let i=0;i<L.length-1;i++)if(hh<L[i+1]){const w=(hh-L[i])/(L[i+1]-L[i]);
   return{a:'k'+L[i],b:'k'+(L[i+1]%24===KH[0]?KH[0]:L[i+1]),w:cl((w-.3)/.4)}}return{a:'k'+KH[0],b:'k'+KH[0],w:0}}
 
 // ---------- scenes ----------
@@ -154,7 +152,7 @@ const SCENES={};
 function register(def){SCENES[def.id]=def}
 let rs2=1;
 // the toolkit handed to a scene's build(st,S)
-const S={W,H,CP,SNOW,ROCK,GRAN,NEED,BARK,GRASS,ICE,WATER,BIRCH,BMARK,TWIG,CLOUD,WOOD,PLANK,BRED,WALL,CANVAS,GLASS,FLAME,
+const S={get W(){return W},H,CP,SNOW,ROCK,GRAN,NEED,BARK,GRASS,ICE,WATER,BIRCH,BMARK,TWIG,CLOUD,WOOD,PLANK,BRED,WALL,CANVAS,GLASS,FLAME,
   R:()=>R(),hash2:(x,y)=>hash2(x,y),vn,fbm,rdg,lerp,cl,mixc,hx,lit,put,has,lq,
   layer:mkL,indexedLayer,spruce,birch,boulder,grass,ground,range:range_,
   colorOf:(m,lv,hz)=>colorOf(m,lv,hz),tone:(m,s)=>tone(m,s),snap:c=>snap(c),haze:()=>LT.haze,
@@ -168,24 +166,108 @@ function overlay(list,layer,color,hd){let x0=1e9,y0=1e9,x1=-1,y1=-1;for(let k=0;
   const mask=document.createElement('canvas');mask.width=w;mask.height=h;const mg=mask.getContext('2d'),mi=mg.createImageData(w,h);
   for(let k=0;k<list.length;k+=3)mi.data[((list[k+1]-y0)*w+list[k]-x0)*4+3]=255;mg.putImageData(mi,0,0);
   return{layer,color,hd:!!hd,mask,x0,y0,w,h,c,g,im:g.createImageData(w,h),list}}
+// A cropped mask per water surface. Each pixel records when the ice reaches
+// it and its final shade. The same edge retreats in reverse during a thaw.
+function iceSheet({layer,y0,y1=H,wet,vertical=false,ramp}){
+  const L=G.layers[layer].L,w=L.w,h=y1-y0;
+  const edge=new Uint8Array(w*h),tone=new Uint8Array(w*h);
+  for(let y=y0;y<y1;y++){
+    let x=0;
+    while(x<w){
+      if(!wet(L.mat[y*w+x],x,y)){x++;continue}
+      const start=x;
+      while(x<w&&wet(L.mat[y*w+x],x,y))x++;
+      for(let col=start;col<x;col++){
+        const i=(y-y0)*w+col;
+        const center=1-Math.abs((2*(col-start)+1)/(x-start)-1);
+        const depth=(y-y0)/h;
+        const n=vertical?fbm(col/4,y/28,3):fbm(col/48,y/8,3);
+        const reach=vertical ? .38*center+.27*depth : .48*center+.18*(1-Math.abs(2*depth-1));
+        edge[i]=1+Math.round(222*cl(reach+.41*n-.05));
+        const value=vertical?vn(col/3,y/14):n+.14*vn(col/26,y/2);
+        tone[i]=value<.33?0:value<.5?1:value<.65?2:value<.78?3:4;
+      }
+    }
+  }
+  const c=document.createElement('canvas');c.width=w;c.height=h;
+  const g=c.getContext('2d'),im=g.createImageData(w,h);
+  return {layer,y0,c,g,im,edge,tone,ramp,key:''};
+}
+function drawIce(ctx,sc,pan,sheet,dom,amount){
+  const {edge,tone,im,c,g,ramp,y0}=sheet;
+  const step=Math.round(amount*255),key=dom.name+'|'+step;
+  if(sheet.key!==key){
+    const colors=ramp?ramp.map(i=>dom.ink[i]):dom.ice;
+    const D=im.data;
+    for(let i=0;i<edge.length;i++){
+      if(!edge[i])continue;
+      const d=step-edge[i],j=i*4;
+      if(d<=0){D[j+3]=0;continue}
+      const q=PAL.rgb[colors[tone[i]]];
+      D[j]=q[0]*255;D[j+1]=q[1]*255;D[j+2]=q[2]*255;
+      D[j+3]=Math.min(255,d*8);
+    }
+    g.putImageData(im,0,0);sheet.key=key;
+  }
+  ctx.drawImage(c,-pan,y0*sc,c.width*sc,c.height*sc);
+}
 function buildGeometry(st){
   const scn=SCENES[st.scene]||Object.values(SCENES)[0];for(const k in G)delete G[k];
+  W=scn.panorama?Math.max(BASE_W,Math.min(2560,Math.round(st.width)||BASE_W)):BASE_W;
+  // Reserve the maximum travel once so dragging a slider never reseeds
+  // the landscape or resets the weather. A 250 mm panel is the smallest.
+  const align=scn.panorama&&st.alignment;
+  G.top=align?Math.ceil(75*H/250):0;
+  G.side=align?Math.ceil(100*H/250):0;
+  G.artWidth=W+2*G.side;
   SEED=st.seed;rs=st.seed*7919+17;const HZ=G.HZ=Math.round(H*.5);
   LT={sun:[1,1,1],amb:[.3,.3,.3],haze:[.5,.5,.5],cc:new Map()};
-  const o=scn.build({seed:st.seed,opt:st.opt??scn.option?.def},S);
+  const o=scn.build({seed:st.seed,opt:st.opt??scn.option?.def,top:G.top,side:G.side,artWidth:G.artWidth},S);
+  G.weather=weatherFor(scn);G.opt=st.opt??scn.option?.def;
+  WAUTO.seg=null;WAUTO.queue=[];WAUTO.left=0;E.transition=null;
+  E.wv.ice=E.wv.fog=E.wv.clouds=0;
+  E.wv.bank=G.opt==='sea'?1:0;
   G.scene=scn;G.layers=o.layers;G.horizon=o.horizon??148;G.keyColors=o.keyColors||(()=>({}));
   G.overlays=(o.overlays||[]).map(v=>overlay(v.list,v.layer,v.color,v.hd)).filter(Boolean);
   G.art=o.art;
+  // Material scenes paint into dense arrays for random access. After painting
+  // only pixels tagged with light level 255 need a normal, in scan order.
+  if(!G.art)for(const {L} of G.layers){
+    let count=0;
+    for(let i=0;i<L.mat.length;i++)if(L.mat[i]&&L.lv[i]===255)count++;
+    const normals=new Float32Array(count*3);
+    for(let i=0,d=0;i<L.mat.length;i++)if(L.mat[i]&&L.lv[i]===255){
+      normals[d++]=L.nrm[i*3];normals[d++]=L.nrm[i*3+1];normals[d++]=L.nrm[i*3+2];
+    }
+    L.nrm=normals;
+  }
   G.refl=o.reflection?{...o.reflection,o:Math.round(CP*G.layers[o.reflection.layer].f*.5)}:null;
-  G.mistB=o.mist||null;G.spray=o.spray||null;G.lights=o.lights||[];G.smokeE=o.smoke||[];G.beam=o.beam||null;
+  // Material scenes mark both their stream and their lake with WATER.
+  G.ice=(o.ice||(scn.freezes?G.overlays:[]).map(o=>({
+    layer:o.layer,y0:o.y0,y1:o.y0+o.h,wet:m=>m===WATER,vertical:!o.hd
+  }))).map(iceSheet);
+  G.mistB=o.mist||{layer:1,y0:G.horizon-20,h:86,center:G.horizon+23};G.fogLayer=o.fogLayer??G.mistB.layer;
+  G.spray=o.spray||null;G.lights=o.lights||[];G.smokeE=o.smoke||[];G.beam=o.beam||null;
   const n=G.layers.length;G.snowLayers=o.snowLayers||[n-3,n-2,n-1];
   // independent randomness for sky details
   let r2=st.seed*104729+7;const R2=()=>(r2=(Math.imul(r2,1664525)+1013904223)>>>0)/4294967296;
-  G.stars=[];for(let i=0;i<240;i++)G.stars.push({x:Math.floor(R2()*W),y:Math.floor(R2()*HZ*.62),b:R2()<.1,p:2+R2()*5,q:R2(),t:R2()});
-  const CW=G.CW=1280;G.cd=new Float32Array(CW*HZ);G.cs=new Uint8Array(CW*HZ);
-  const cb=(x,y)=>fbm(x/80,y/14,5,16)*1.1-.3-Math.abs(y-HZ*.3)/(HZ*.7);
-  for(let y=0;y<HZ;y++)for(let x=0;x<CW;x++){const d=cb(x,y);G.cd[y*CW+x]=d;G.cs[y*CW+x]=lq(cl(.45+(d-cb(x-4,y-4))*5))}
+  G.stars=[];for(let i=0;i<240*W/BASE_W;i++)G.stars.push({x:Math.floor(R2()*W),y:Math.floor(R2()*HZ*.62),b:R2()<.1,p:2+R2()*5,q:R2(),t:R2()});
+  // Populate only the margins with additional stars, keeping the original constellation.
+  if(align)for(let i=0;i<240*G.artWidth/BASE_W*(1+G.top/(HZ*.62));i++){
+    const x=Math.floor(R2()*G.artWidth)-G.side,y=Math.floor(R2()*(HZ*.62+G.top));
+    if(y<G.top||x<0||x>=W)G.stars.push({x,y:y-G.top,b:R2()<.1,p:2+R2()*5,q:R2(),t:R2()});
+  }
+  // The sky noise depends only on the seed. Keep it when changing the scene or palette.
+  if(!cloudField || cloudField.seed!==SEED) cloudField=makeCloudField(HZ);
+  Object.assign(G,cloudField);
   if(G.mistB){const MW=G.MW=1024,mb=G.mistB;G.mf=new Float32Array(MW*mb.h);for(let y=0;y<mb.h;y++)for(let x=0;x<MW;x++)G.mf[y*MW+x]=fbm(x/64,(y+mb.y0)/10,4,16)-.42}
+}
+let cloudField;
+function makeCloudField(HZ){
+  const CW=1280,cd=new Float32Array(CW*HZ),cs=new Uint8Array(CW*HZ);
+  const cb=(x,y)=>fbm(x/80,y/14,5,16)*1.1-.3-Math.abs(y-HZ*.3)/(HZ*.7);
+  for(let y=0;y<HZ;y++)for(let x=0;x<CW;x++){const d=cb(x,y);cd[y*CW+x]=d;cs[y*CW+x]=lq(cl(.45+(d-cb(x-4,y-4))*5))}
+  return {seed:SEED,CW,cd,cs};
 }
 
 const K={};
@@ -193,16 +275,25 @@ function makeKey(name){const def=KDEF[name];
   LT={sun:def.sun,amb:def.amb,haze:def.haze,night:def.night||0,cc:new Map()};setLD(def.ld);
   const art=G.art?.colors(def),k={name,night:def.night||0},stops=art?.sky||def.sky,HZ=G.HZ;
   const grad=y=>{const t=Math.min(1,Math.max(0,y/HZ))*(stops.length-1),i=Math.min(stops.length-2,Math.floor(t));return mixc(stops[i],stops[i+1],t-i)};k.grad=grad;
-  k.layers=G.layers.map(o=>{const L=o.L,out=new Uint8Array(L.w*H).fill(255),hz0=Math.round(L.hz*20);
-    if(art){for(let i=0;i<out.length;i++)if(L.mat[i])out[i]=art.ink[L.mat[i]];return out}
-    for(let i=0;i<out.length;i++){const m=L.mat[i];if(!m)continue;let lv=L.lv[i];if(lv===255){const d=L.nrm[i*3]*LD[0]+L.nrm[i*3+1]*LD[1]+L.nrm[i*3+2]*LD[2];lv=lq(d>0?d:0)}out[i]=colorOf(m,lv,Math.min(19,hz0+L.hx[i]))}return out});
+  // Painted scenes already have an ink number at every pixel. A light key needs
+  // just the ink-to-palette table, even when a day cycle caches every key.
+  if(art) k.ink=art.ink;
+  else k.layers=G.layers.map(o=>{const L=o.L,out=new Uint8Array(L.w*H).fill(255),hz0=Math.round(L.hz*20);
+    for(let i=0,n=0;i<out.length;i++){
+      const m=L.mat[i];if(!m)continue;
+      let lv=L.lv[i];
+      if(lv===255){const d=L.nrm[n++]*LD[0]+L.nrm[n++]*LD[1]+L.nrm[n++]*LD[2];lv=lq(d>0?d:0)}
+      out[i]=colorOf(m,lv,Math.min(19,hz0+L.hx[i]));
+    }
+    return out});
+  if(!art&&G.ice.length)k.ice=[colorOf(ICE,1,0),colorOf(ICE,3,0),colorOf(ICE,5,0),colorOf(SNOW,3,0),colorOf(SNOW,5,0)];
   k.c=art?art.ink.map(i=>PAL.css[i]):G.keyColors(S);
   k.fire=[snap(hx('fff0a8')),snap(hx('ffb347')),snap(hx('e8622c')),snap(hx('9c2f22'))];k.snow0=colorOf(SNOW,5,0);k.snow1=colorOf(SNOW,3,2);k.spray=snap(mixc(LT.haze,[1,1,1],.45));k.spray2=snap(mixc(LT.haze,[1,1,1],.1));
   k.mist=snap(mixc(LT.haze,[1,1,1],.2));k.fog=snap(LT.haze);k.fogS=snap(mixc(LT.haze,[.8,.82,.86],.45));k.haze=LT.haze;
   k.cloud=new Uint8Array(HZ*LV);const nm=.32+.23*k.night;for(let y=0;y<HZ;y++){const g=grad(y);for(let v=0;v<LV;v++)k.cloud[y*LV+v]=snap(mixc(PAL.rgb[colorOf(CLOUD,v,0)],g,nm))}
   if(G.refl&&!G.refl.draw){// what the water mirrors: the scene above it at the middle of the pan, in palette colours
     const y0=G.refl.y0,comp=new Uint8Array(W*y0);for(let y=0;y<y0;y++){const c=grad(y);for(let x=0;x<W;x++)comp[y*W+x]=dsnap(c,x,y)}
-    G.layers.forEach((o,j)=>{const L=o.L,id=k.layers[j],off=Math.round(CP*o.f*.5);for(let y=0;y<y0;y++)for(let x=0;x<W;x++){const v=id[y*L.w+x+off];if(v!==255)comp[y*W+x]=v}});k.comp=comp;
+    G.layers.forEach((o,j)=>{const L=o.L,id=art?L.mat:k.layers[j],off=Math.round(CP*o.f*.5);for(let y=0;y<y0;y++)for(let x=0;x<W;x++){const v=id[y*L.w+x+off];if(art?v:v!==255)comp[y*W+x]=art?art.ink[v]:v}});k.comp=comp;
     const wt=hx('0d1a29');k.rows=[];k.glint=[];for(let kk=0;kk<=H-y0;kk++){const a=.38+Math.min(.2,kk/400),r=new Uint8Array(PAL.rgb.length),q=new Uint8Array(PAL.rgb.length);
       for(let j=0;j<PAL.rgb.length;j++){const c=mixc(PAL.rgb[j],wt,a);r[j]=snap(c);q[j]=snap(mixc(c,[1,1,1],.35))}k.rows.push(r);k.glint.push(q)}}
   K[name]=k;return k}
@@ -212,41 +303,115 @@ function reflect(K2,x,y,t){const y0=G.refl.y0,kk=Math.max(0,Math.min(H-y0,y-y0))
   return (kk>4&&vn(x*.07-t*.05,(kk-t*(.5+kk*.012))*.45)>.8?K2.glint:K2.rows)[kk][ref]}
 
 // ---------- the engine ----------
-const E={hdRefl:false,hour:13,time:0,camT:0,wv:{cov:.22,snow:0,wind:0,haze:0,mist:0,dust:0},mix:[],cloudX:0,mistX:0,skyKey:'',cloudKey:'',mistKey:'',ready:false};
-const WX={clear:{n:'Clear',cov:.22,snow:0,wind:0,haze:0,mist:0},light:{n:'Light snow',cov:.55,snow:1,wind:8,haze:.08,mist:.1},storm:{n:'Snowstorm',cov:.96,snow:3,wind:55,haze:.45,mist:.45},mist:{n:'Valley mist',cov:.35,snow:0,wind:2,haze:.26,mist:1}};
+const E={hdRefl:false,hour:13,time:0,camT:0,wv:{cov:.22,snow:0,wind:0,haze:0,mist:0,dust:0,ice:0,bank:0,clouds:0,fog:0},mix:[],cloudX:0,mistX:0,skyKey:'',cloudKey:'',mistKey:'',ready:false};
+const WX={
+  clear:{n:'Clear',cov:.22,snow:0,wind:0,haze:0,mist:0},
+  light:{n:'Light snow',cov:.55,snow:1,wind:8,haze:.08,mist:.1,bank:.4},
+  storm:{n:'Snowstorm',cov:.96,snow:3,wind:55,haze:.45,mist:.45,bank:.7},
+  mist:{n:'Valley mist',cov:.35,snow:0,wind:2,haze:.26,mist:1,bank:.45},
+  clouds:{n:'Low clouds',cov:.72,wind:12,haze:.14,mist:.2,bank:1,clouds:1},
+  fog:{n:'Low fog',cov:.49,wind:3,haze:.32,mist:.65,fog:1},
+};
+const waterWeather={
+  freeze:{n:'Freezing over',cov:.44,snow:.45,wind:3,haze:.1,mist:.16,ice:1},
+  thaw:{n:'Thaw',cov:.26,wind:6,haze:.04,mist:.38}
+};
+function weatherFor(scene){
+  return {...WX,...(scene.freezes?waterWeather:{}),...scene.weather};
+}
 let parts=[],spray=[];
-function setup(st){setPal(st.pal);buildGeometry(st);E.smoke=[];G.smokeE.forEach(e=>e.acc=Math.random());for(let k=0;k<400;k++)stepSmoke(1/20,0);for(const n in K)delete K[n];E.mix=[];E.fl=null;E.cloudKey=E.mistKey=E.skyKey='';
+function setup(st){setPal(st.pal);buildGeometry(st);E.smoke=[];G.smokeE.forEach(e=>e.acc=Math.random());if(G.smokeE.length)for(let k=0;k<400;k++)stepSmoke(1/20,0);for(const n in K)delete K[n];E.mix=[];E.fl=null;E.sprayC=E.mistC=E.mistIm=null;E.cloudKey=E.mistKey=E.skyKey=E.fogKey='';E.fogC=null;
   E.cloudC=document.createElement('canvas');E.cloudC.width=G.CW;E.cloudC.height=G.HZ;
   if(G.mistB){E.mistC=document.createElement('canvas');E.mistC.width=G.MW;E.mistC.height=G.mistB.h}
-  E.starC=document.createElement('canvas');E.starC.width=W;E.starC.height=H;E.lastTw=-1;
-  parts=[];[[1,8,14,0,360],[1,16,26,1,360],[2,30,48,1,150]].forEach((d,li)=>{const f=G.layers[G.snowLayers[li]].f,lw=W+Math.ceil(CP*f)+2;
-    for(let i=0;i<d[4];i++)parts.push({li,f,lw,x:Math.random()*lw,y:Math.random()*H,vy:d[1]+Math.random()*(d[2]-d[1]),amp:1+Math.random()*3,fr:.4+Math.random(),ph:Math.random()*6,z:d[0],c:d[3],on:Math.random()})});
+  E.starC=document.createElement('canvas');E.starC.width=G.artWidth;E.starC.height=H+G.top;E.lastTw=-1;
+  parts=[];[[1,8,14,0,360],[1,16,26,1,360],[2,30,48,1,150]].forEach((d,li)=>{const f=G.layers[G.snowLayers[li]].f,lw=G.artWidth+Math.ceil(CP*f)+2;
+    for(let i=0;i<d[4]*G.artWidth/BASE_W*(H+G.top)/H;i++)parts.push({li,f,lw,x:Math.random()*lw,y:Math.random()*(H+2*G.top)-G.top,vy:d[1]+Math.random()*(d[2]-d[1]),amp:1+Math.random()*3,fr:.4+Math.random(),ph:Math.random()*6,z:d[0],c:d[3],on:Math.random(),kx:0,ky:0})});flurry=[];
   spray=[];if(G.spray){const sp=G.spray;E.sprayC=document.createElement('canvas');E.sprayC.width=G.layers[sp.layer].L.w;E.sprayC.height=H;for(let i=0;i<sp.count;i++)spray.push(newSpray(true))}}
 function newSpray(any){const sp=G.spray;return{x:sp.x+(Math.random()-.5)*sp.spread,y:sp.y-(any?Math.random()*60:0),vx:(Math.random()-.5)*4,vy:-(4+Math.random()*7),r:2+Math.random()*4,life:any?Math.random():0,ttl:4+Math.random()*4}}
 // keys that are not built yet fall back to the nearest built one
 function keyFor(n){if(K[n])return K[n];const h=KDEF[n].h;let best=null,bd=1e9;for(const m in K){const d=Math.abs(KDEF[m].h-h);if(d<bd){bd=d;best=K[m]}}return best}
 function missingKeys(){return Object.keys(KDEF).filter(n=>!K[n])}
+// keys can be dropped to save memory; they are rebuilt when needed
+function dropKey(n){delete K[n]}
 function blend(){const p=pairAt(((E.hour%24)+24)%24),A=keyFor(p.a),B=keyFor(p.b)||A;return{A,B,lv:Math.round(p.w*16),p}}
 // fog: every palette colour faded toward the fog colour in FN steps, then snapped back to the palette
 const FN=8;
 function fogLUT(fogC,amt){const k=fogC+'|'+amt;E.fl=E.fl||new Map();let L=E.fl.get(k);if(L)return L;const fc=PAL.rgb[fogC];
   L=[];for(let i=0;i<=FN;i++){const a=amt*i/FN,r=new Uint8Array(PAL.rgb.length);for(let j=0;j<r.length;j++)r[j]=snap(mixc(PAL.rgb[j],fc,a));L.push(r)}E.fl.set(k,L);return L}
 // one layer of key A dissolved into key B by an ordered dither; haze thickens and thins in soft drifting banks
-function mixLayer(slot,src,w,ka,kb,lv,fogLv,fogC){const key=ka.name+kb.name+lv+'|'+fogLv+'|'+fogC;let m=E.mix[slot];
-  if(m&&m.key===key)return m.c;if(!m){const c=document.createElement('canvas');c.width=w;c.height=H;m=E.mix[slot]={c,g:c.getContext('2d'),im:c.getContext('2d').createImageData(w,H)}}
-  m.key=key;const a=src(ka),b=src(kb),D=m.im.data,rgb=PAL.rgb,fl=fogLv?fogLUT(fogC,Math.min(.9,fogLv/16)):null;
-  // Indexed art has its own transparency mask: ink 255 is a real colour in Duel 256.
-  const mask=G.art&&G.layers[slot-1].L.mat;
-  for(let y=0;y<H;y++){const yb=(y&3)*4;for(let x=0;x<w;x++){const i=y*w+x,ia=a[i];if(mask ? !mask[i] : ia===255){D[i*4+3]=0;continue}
-    let v=BY[yb+(x&3)]<lv?b[i]:ia;if(fl){const f=cl(.62+.76*(vn(x*.018+slot*9,y*.045)-.5)*1.6)*FN,fi=Math.floor(f);v=fl[Math.min(FN,fi+((BY[yb+(x&3)]+.5)/16<f-fi?1:0))][v]}const q=rgb[v],o=i*4;D[o]=q[0]*255;D[o+1]=q[1]*255;D[o+2]=q[2]*255;D[o+3]=255}}
-  m.g.putImageData(m.im,0,0);return m.c}
+function mixLayer(j,ka,kb,lv,fogLv,fogC){
+  const slot=j+1,key=ka.name+'|'+kb.name+'|'+lv+'|'+fogLv+'|'+fogC;
+  let m=E.mix[slot];
+  if(m && m.key===key)return m;
+  const {mat,w}=G.layers[j].L;
+  if(!m){
+    // Trim empty rows from each layer, including the cached RGBA upload.
+    let top=0,end=mat.length;
+    while(top<end&&!mat[top])top++;
+    while(end>top&&!mat[end-1])end--;
+    const y=Math.min(H-1,Math.floor(top/w)),h=Math.max(1,Math.ceil(end/w)-y);
+    const c=document.createElement('canvas');c.width=w;c.height=h;
+    const g=c.getContext('2d'),im=g.createImageData(w,h);
+    m=E.mix[slot]={c,g,im,y,pixels:new Uint32Array(im.data.buffer)};
+  }
+  m.key=key;
+  const a=ka.ink||ka.layers[j],b=kb.ink||kb.layers[j],D=m.pixels;
+  const fl=fogLv?fogLUT(fogC,Math.min(.9,fogLv/16)):null;
+  // Noise and ordered dither positions stay fixed when the lighting changes.
+  if(fl&&!m.fog){
+    m.fog=new Uint8Array(D.length);
+    for(let i=0;i<D.length;i++){
+      const x=i%w,y=m.y+Math.floor(i/w);
+      const f=cl(.62+.76*(vn(x*.018+slot*9,y*.045)-.5)*1.6)*FN,fi=Math.floor(f);
+      m.fog[i]=Math.min(FN,fi+(bay(x,y)<f-fi?1:0));
+    }
+  }
+  for(let y=m.y,d=0;y<m.y+m.c.height;y++){
+    const yb=(y&3)*4;
+    for(let x=0;x<w;x++,d++){
+      const i=y*w+x,idx=ka.ink?mat[i]:i;
+      if(ka.ink ? !idx : a[i]===255){D[d]=0;continue}
+      let v=BY[yb+(x&3)]<lv?b[idx]:a[idx];
+      if(fl)v=fl[m.fog[d]][v];
+      D[d]=PAL.pixels[v];
+    }
+  }
+  m.g.putImageData(m.im,0,0);return m;
+}
 function drawClouds(ka,kb,lv){const cov=Math.round(E.wv.cov*100)/100,key=ka.name+kb.name+lv+'|'+cov;if(E.cloudKey===key)return;E.cloudKey=key;
-  const g=E.cloudC.getContext('2d'),im=g.createImageData(G.CW,G.HZ),D=im.data,sh=(1-cov)*.62,rgb=PAL.rgb;
+  const g=E.cloudC.getContext('2d');if(!E.cloudIm||E.cloudIm.width!==G.CW||E.cloudIm.height!==G.HZ)E.cloudIm=g.createImageData(G.CW,G.HZ);else E.cloudIm.data.fill(0);const im=E.cloudIm,D=im.data,sh=(1-cov)*.62,rgb=PAL.rgb;
   for(let y=4;y<G.HZ;y++)for(let x=0;x<G.CW;x++){const i=y*G.CW+x,d=G.cd[i]-sh;if(d<=0)continue;if(d<.06&&bay(x,y)>d/.06)continue;
     const k=BY[(y&3)*4+(x&3)]<lv?kb:ka,q=rgb[k.cloud[y*LV+G.cs[i]]];D[i*4]=q[0]*255;D[i*4+1]=q[1]*255;D[i*4+2]=q[2]*255;D[i*4+3]=255}
   g.putImageData(im,0,0)}
+function drawFog(k){
+  const key=k.fogS+'|'+k.mist;
+  if(E.fogKey===key)return;
+  // Build the drifting contours once. Lighting changes only recolor the tile.
+  if(!E.fogC){
+    const c=E.fogC=document.createElement('canvas');
+    c.width=G.MW;c.height=Math.min(H-G.mistB.center+56,G.scene.fogValley?H:154);
+    const im=G.fogIm=c.getContext('2d').createImageData(c.width,c.height);
+    const tones=G.fogTone=new Uint8Array(c.width*c.height);
+    for(let x=0;x<c.width;x++){
+      const top=20+vn(x/64,17,16)*24+vn(x/16,3,64)*7;
+      for(let y=Math.floor(top);y<c.height;y++){
+        const d=y-top,i=y*c.width+x,n=vn(x/64,y/13,16);
+        tones[i]=Math.round(31*cl(.9-d/60+.45*(n-.5)));
+        const fade=G.scene.fogValley?1:cl((102-d)/47);
+        im.data[i*4+3]=cl(d/23)*fade*(175+75*n);
+      }
+    }
+  }
+  const D=G.fogIm.data,tones=G.fogTone;
+  const ramp=Array.from({length:32},(_,i)=>mixc(PAL.rgb[k.fogS],PAL.rgb[k.mist],i/31));
+  for(let i=0;i<tones.length;i++){
+    const c=ramp[tones[i]];
+    D[i*4]=c[0]*255;D[i*4+1]=c[1]*255;D[i*4+2]=c[2]*255;
+  }
+  E.fogC.getContext('2d').putImageData(G.fogIm,0,0);E.fogKey=key;
+}
 function drawMist(k){const mb=G.mistB,s=Math.round(E.wv.mist*1.3*50)/50,key=k.name+'|'+s;if(E.mistKey===key)return;E.mistKey=key;
-  const g=E.mistC.getContext('2d');g.clearRect(0,0,G.MW,mb.h);if(s<=0)return;const im=g.createImageData(G.MW,mb.h),D=im.data,q=PAL.rgb[k.mist];
+  const g=E.mistC.getContext('2d');g.clearRect(0,0,G.MW,mb.h);if(s<=0)return;if(!E.mistIm||E.mistIm.width!==G.MW||E.mistIm.height!==mb.h)E.mistIm=g.createImageData(G.MW,mb.h);else E.mistIm.data.fill(0);const im=E.mistIm,D=im.data,q=PAL.rgb[k.mist];
   for(let y=0;y<mb.h;y++)for(let x=0;x<G.MW;x++){const dd=G.mf[y*G.MW+x]*s*3.2-Math.abs(y+mb.y0-mb.center)/40;if(dd>bay(x,y)*.5){const o=(y*G.MW+x)*4;D[o]=q[0]*255;D[o+1]=q[1]*255;D[o+2]=q[2]*255;D[o+3]=255}}
   g.putImageData(im,0,0)}
 function drawOverlay(O,ka,kb,lv,t){const D=O.im.data,L=O.list,rgb=PAL.rgb,fn=O.color;
@@ -270,7 +435,7 @@ function drawHD(ctx,sc,O,X0,t){const w=O.w*sc,h=O.h*sc,Y0=O.y0*sc,y0s=G.refl.y0*
   g.globalCompositeOperation='destination-in';g.imageSmoothingEnabled=false;g.drawImage(O.mask,0,0,w,h);g.globalCompositeOperation='source-over';
   ctx.drawImage(c,X0,Y0)}
 // chimney and campfire smoke: puffs that rise, drift with the wind, grow and thin out
-function stepSmoke(dt,wind){if(!G.smokeE||!E.smoke)return;for(const e of G.smokeE){e.acc=(e.acc||0)+dt;const every=e.every||.32;while(e.acc>every){e.acc-=every;
+function stepSmoke(dt,wind){if(!G.smokeE?.length||!E.smoke)return;for(const e of G.smokeE){e.acc=(e.acc||0)+dt;const every=e.every||.32;while(e.acc>every){e.acc-=every;
     E.smoke.push({e,x:e.x+(Math.random()-.5),y:e.y,vx:(Math.random()-.5)*1.2,vy:-(e.rise||7)*(.8+Math.random()*.4),age:0,life:(e.life||3.2)*(.8+Math.random()*.4),r0:e.r||1.2})}}
   for(const p of E.smoke){p.age+=dt;p.vy*=1-dt*.25;p.x+=(p.vx+wind*.25+1.5+Math.sin(p.age*1.7+p.e.x)*1.2)*dt;p.y+=p.vy*dt}
   E.smoke=E.smoke.filter(p=>p.age<p.life)}
@@ -311,54 +476,146 @@ function drawSky(ctx,sc,A,B,w,haze,fc){const fogF=haze*cl((haze-.12)/.25),key=A.
     const g=E.skyR.getContext('2d'),im=g.createImageData(1,H),D=im.data;E.skyRows=[];
     for(let y=0;y<H;y++){let c=mixc(A.grad(y),B.grad(y),w);if(fogF>0)c=mixc(c,fc,fogF);E.skyRows.push(c);D[y*4]=c[0]*255;D[y*4+1]=c[1]*255;D[y*4+2]=c[2]*255;D[y*4+3]=255}
     g.putImageData(im,0,0)}
-  ctx.imageSmoothingEnabled=false;ctx.drawImage(E.skyR,0,0,W*sc,H*sc)}
+  ctx.imageSmoothingEnabled=false;ctx.drawImage(E.skyR,-G.side*sc,0,G.artWidth*sc,H*sc);
+  if(G.top)ctx.drawImage(E.skyR,0,0,1,1,-G.side*sc,-G.top*sc,G.artWidth*sc,G.top*sc)}
 function off(f){return CP*f*(.5-.5*Math.cos(E.camT*2*Math.PI/70))}
 function update(dt,cam){E.time+=dt;if(cam!=='still')E.camT+=dt;const wv=E.wv;stepSmoke(dt,wv.wind);
   if(G.CW){E.cloudX=(E.cloudX+dt*(1.6+wv.wind*.05))%G.CW;if(G.MW)E.mistX=(E.mistX+dt*(2.4+wv.wind*.02))%G.MW}
-  for(const p of parts){p.y+=p.vy*dt*(1+wv.wind/120);p.x+=(wv.wind*(.5+p.li*.4)+Math.sin(E.time*p.fr+p.ph)*p.amp)*dt;if(p.y>=H){p.y-=H+2;p.x=Math.random()*p.lw}p.x=((p.x%p.lw)+p.lw)%p.lw}
+  TOUCH.on-=dt;const tk=Math.exp(-2.2*dt);
+  if(wv.snow>0.0001)for(const p of parts){p.y+=p.vy*dt*(1+wv.wind/120);p.x+=(wv.wind*(.5+p.li*.4)+Math.sin(E.time*p.fr+p.ph)*p.amp)*dt;
+    if(TOUCH.on>0)push(p,p.x-G.side-off(p.f),p.y,dt);if(p.kx||p.ky){p.x+=p.kx*dt;p.y+=p.ky*dt;p.kx*=tk;p.ky*=tk;if(Math.abs(p.kx)+Math.abs(p.ky)<.5)p.kx=p.ky=0;if(p.y<-4-G.top)p.y+=H+G.top}
+    if(p.y>=H+G.top){p.y-=H+2*G.top+2;p.x=Math.random()*p.lw}p.x=((p.x%p.lw)+p.lw)%p.lw}
+  stepFlurry(dt,wv.wind);
   for(let i=0;i<spray.length;i++){const s=spray[i];s.life+=dt/s.ttl;s.x+=s.vx*dt+Math.sin(E.time*.7+i)*dt*3;s.y+=s.vy*dt;if(s.life>=1)spray[i]=newSpray(false)}}
 // glide: the camera pan moves in screen pixels; otherwise in whole art pixels. Sky, clouds, mist, sun and moon always glide.
-function render(ctx,sc,cam,glide=true){if(!G.layers)return;const bl=blend();if(!bl.A)return;const {A,B,lv}=bl,dom=lv>8?B:A,wv=E.wv,t=E.time;
-  const pos=f=>{const o=off(f)*sc;return glide?Math.round(o):Math.round(off(f))*sc};
+function render(ctx,sc,cam,glide=true,viewX=0,viewY=0,software=null){if(!G.layers)return;const bl=blend();if(!bl.A)return;const {A,B,lv}=bl,dom=lv>8?B:A,wv=E.wv,t=E.time;
+  const pos=f=>{const o=off(f);return glide?Math.round(o*sc):Math.round(o)*sc};
   ctx.imageSmoothingEnabled=false;
-  const draw=(c,f,y=0)=>ctx.drawImage(c,-pos(f),y*sc,c.width*sc,c.height*sc);
-  const wrap=(c,o,y=0)=>{o=((o%c.width)+c.width)%c.width;const x=Math.round(o*sc);ctx.drawImage(c,-x,y*sc,c.width*sc,c.height*sc);ctx.drawImage(c,c.width*sc-x,y*sc,c.width*sc,c.height*sc)};
-  const storm=wv.haze>.4,fogC=storm?dom.fogS:dom.fog,fq=v=>Math.round(16*cl(v));
-  drawSky(ctx,sc,A,B,bl.p.w,wv.haze,PAL.rgb[fogC]);
+  const draw=(c,f,y=0,left=0)=>ctx.drawImage(c,-pos(f)-left*sc,y*sc,c.width*sc,c.height*sc);
+  const wrap=(c,o,y=0)=>{o=((o%c.width)+c.width)%c.width;const x=Math.round(o*sc);for(let left=-x> -G.side*sc?-x-c.width*sc:-x;left<(W+G.side)*sc;left+=c.width*sc)ctx.drawImage(c,left,Math.round(y*sc),c.width*sc,c.height*sc)};
+  const fq=v=>Math.round(16*cl(v)),storm=fq((wv.haze-.3)/.15)/16;
+  const skyFog=mixc(PAL.rgb[dom.fog],PAL.rgb[dom.fogS],storm);
+  const fogC=storm?snap(skyFog):dom.fog;
+  drawSky(ctx,sc,A,B,bl.p.w,wv.haze,skyFog);
   G.art?.sky(ctx,sc,E,bodies());
   // stars by how dark it is, under thinning cloud; a few twinkle slowly
   const nightW=A.night+(B.night-A.night)*lv/16,vis=nightW*(1-cl((wv.cov-.4)*2));
-  if(vis>0){const tw=Math.floor(t*4)+'|'+Math.round(vis*20);if(tw!==E.lastTw){E.lastTw=tw;const g=E.starC.getContext('2d');g.clearRect(0,0,W,H);
+  if(vis>0){const tw=Math.floor(t*4)+'|'+Math.round(vis*20);if(tw!==E.lastTw){E.lastTw=tw;const g=E.starC.getContext('2d');g.setTransform(1,0,0,1,G.side,G.top);g.clearRect(-G.side,-G.top,G.artWidth,H+G.top);
     for(const s of G.stars){if(s.t>vis)continue;const dimS=s.q<.18&&(t/(9+s.p*2.6)+s.q*5)%1<.07;g.fillStyle=PAL.css[snap(dimS?[.42,.45,.6]:s.b?[1,1,1]:[.7,.74,.9])];g.fillRect(s.x,s.y,1,1);
       if(s.b&&!dimS){g.fillStyle=PAL.css[snap([.55,.6,.8])];g.fillRect(s.x-1,s.y,1,1);g.fillRect(s.x+1,s.y,1,1);g.fillRect(s.x,s.y-1,1,1);g.fillRect(s.x,s.y+1,1,1)}}}
-    ctx.drawImage(E.starC,0,0,W*sc,H*sc)}
-  drawBodies(ctx,sc,A);
+    ctx.drawImage(E.starC,-G.side*sc,-G.top*sc,G.artWidth*sc,(H+G.top)*sc)}
+  ctx.globalAlpha=cl((.82-wv.cov)/.22);
+  drawBodies(ctx,sc,A);ctx.globalAlpha=1;
   drawClouds(A,B,lv);wrap(E.cloudC,E.cloudX);
   G.layers.forEach((o,j)=>{const fogLv=fq(wv.haze*o.fog*1.25);
-    draw(mixLayer(j+1,k=>k.layers[j],o.L.w,A,B,lv,fogLv,fogC),o.f);
-    for(const O of G.overlays)if(O.layer===j){const X0=O.x0*sc-pos(o.f);if(E.hdRefl&&O.hd&&G.refl)drawHD(ctx,sc,O,X0,t);else ctx.drawImage(drawOverlay(O,A,B,lv,t),X0,O.y0*sc,O.w*sc,O.h*sc)}
-    if(G.spray&&G.spray.layer===j){const c=E.sprayC,g=c.getContext('2d');g.clearRect(0,0,c.width,c.height);
+    const layer=mixLayer(j,A,B,lv,fogLv,fogC);draw(layer.c,o.f,layer.y-o.L.top,o.L.left);
+    if(wv.ice<1)for(const O of G.overlays)if(O.layer===j){const X0=O.x0*sc-pos(o.f);if(E.hdRefl&&O.hd&&G.refl)drawHD(ctx,sc,O,X0,t);else ctx.drawImage(drawOverlay(O,A,B,lv,t),X0,O.y0*sc,O.w*sc,O.h*sc)}
+    if(wv.ice<1&&G.spray&&G.spray.layer===j){const c=E.sprayC,g=c.getContext('2d');g.clearRect(0,0,c.width,c.height);
       for(const s of spray){const a=s.life<.15?s.life/.15:1-(s.life-.15)/.85,r=s.r*(1+s.life*1.5);
         for(let y=Math.floor(s.y-r);y<=s.y+r;y++)for(let x=Math.floor(s.x-r);x<=s.x+r;x++){const d=Math.hypot(x-s.x,y-s.y)/r;if(d>1)continue;const v=(1-d)*a*1.3;if(v>bay(x,y)){g.fillStyle=PAL.css[v>.7?dom.spray:dom.spray2];g.fillRect(x,y,1,1)}}}
-      draw(c,o.f)}
+      ctx.globalAlpha=1-wv.ice;draw(c,o.f);ctx.globalAlpha=1}
     if(G.mistB&&G.mistB.layer===j){drawMist(dom);wrap(E.mistC,E.mistX+off(.2),G.mistB.y0)}
     drawSmoke(ctx,sc,j,o.f,pos,dom);drawLights(ctx,sc,j,pos,o.f,A,B,lv,t);
     if(G.art)G.art.paint(ctx,sc,E,j,pos(o.f)/sc,dom.c);
-    if(G.refl?.draw&&G.refl.layer===j)G.refl.draw(ctx,sc,E,pos(o.f)/sc);
+    if(G.refl?.draw&&G.refl.layer===j){
+      if(software){
+        const {front}=software;
+        if(wv.ice<1)G.refl.draw(ctx,sc,E,pos(o.f)/sc,viewX,viewY,software);
+        ctx=front;
+        ctx.imageSmoothingEnabled=false;
+      }else if(wv.ice<1)G.refl.draw(ctx,sc,E,pos(o.f)/sc,viewX,viewY);
+    }
+    if(wv.ice>0)for(const sheet of G.ice)if(sheet.layer===j)drawIce(ctx,sc,pos(o.f)+(o.L.left||0)*sc,sheet,dom,wv.ice);
+    // Lower the live cloud field across the distant peaks, behind the trees.
+    if(j===0&&wv.clouds>0){
+      ctx.globalAlpha=.88*wv.clouds;
+      wrap(E.cloudC,E.cloudX*2+370,Math.min(123,G.horizon)-95+wv.clouds*31);
+      ctx.globalAlpha=1;
+    }
+    if(j===G.fogLayer&&wv.fog>0){
+      drawFog(dom);ctx.globalAlpha=wv.fog;
+      wrap(E.fogC,E.mistX+off(.2),G.mistB.center-55+19*(1-wv.fog));
+      ctx.globalAlpha=1;
+    }
     const li=G.snowLayers.indexOf(j),n=wv.snow/3;
-    if(li>=0&&n>0)for(const p of parts){if(p.li!==li||p.on>n)continue;
-      ctx.fillStyle=PAL.css[p.c?dom.snow0:dom.snow1];const x=p.x-off(p.f);
-      if(glide)ctx.fillRect(Math.round(x*sc),Math.round(p.y*sc),p.z*sc,p.z*sc);else ctx.fillRect(Math.floor(x)*sc,Math.floor(p.y)*sc,p.z*sc,p.z*sc)}})}
+    if(li>=0&&n>0.0001){
+      ctx.fillStyle=PAL.css[li?dom.snow0:dom.snow1];const pan=off(o.f);
+      for(const p of parts){if(p.li!==li||p.on>n)continue;
+      const x=p.x-G.side-pan;
+      if(glide)ctx.fillRect(Math.round(x*sc),Math.round(p.y*sc),p.z*sc,p.z*sc);else ctx.fillRect(Math.floor(x)*sc,Math.floor(p.y)*sc,p.z*sc,p.z*sc)}}});
+  drawFlurry(ctx,sc,dom)}
+
+// ---------- touch (wallpaper mode): the cursor stirs the falling snow, a click throws up a flurry ----------
+// positions are in art pixels on screen; stir() takes the cursor, flurry() a click
+const TOUCH={x:0,y:0,vx:0,vy:0,on:0,t:0},TR=34;let flurry=[];
+function stir(x,y){const now=performance.now()/1000;if(TOUCH.on>0){const d=Math.max(1/90,now-TOUCH.t),c=v=>Math.max(-500,Math.min(500,v));TOUCH.vx=c((x-TOUCH.x)/d);TOUCH.vy=c((y-TOUCH.y)/d)}else TOUCH.vx=TOUCH.vy=0;
+  TOUCH.x=x;TOUCH.y=y;TOUCH.t=now;TOUCH.on=.2}
+// a flake near the moving cursor is carried along with it and pushed aside
+function push(p,x,y,dt){const dx=x-TOUCH.x,dy=y-TOUCH.y,d2=dx*dx+dy*dy;if(d2>TR*TR)return;const d=Math.sqrt(d2)+.5,k=1-d/TR,sp=Math.min(1,Math.hypot(TOUCH.vx,TOUCH.vy)/150),a=Math.min(1,dt*7)*k;
+  p.kx+=(TOUCH.vx*.7-p.kx)*a+dx/d*70*k*sp*dt*6;p.ky+=(TOUCH.vy*.7-p.ky)*a+dy/d*70*k*sp*dt*6}
+function flurryAt(x,y,n=46){for(let i=0;i<n&&flurry.length<500;i++){const a=-Math.PI/2+(Math.random()-.5)*2.6,v=25+Math.random()*95;
+  flurry.push({x,y,vx:Math.cos(a)*v,vy:Math.sin(a)*v,age:0,ttl:2.4+Math.random()*2.6,z:Math.random()<.22?2:1,c:Math.random()<.6?1:0,fr:.6+Math.random(),ph:Math.random()*6})}}
+function stepFlurry(dt,wind){if(!flurry.length)return;const dr=Math.exp(-2.4*dt);
+  for(const f of flurry){f.age+=dt;f.vx=f.vx*dr+(wind*.5)*(1-dr);f.vy=f.vy*dr+18*(1-dr)+30*dt*dr;if(TOUCH.on>0){f.kx=f.kx||0;f.ky=f.ky||0;push(f,f.x,f.y,dt);f.vx+=f.kx*.15;f.vy+=f.ky*.15;f.kx=f.ky=0}
+    f.x+=(f.vx+Math.sin(E.time*f.fr+f.ph)*4)*dt;f.y+=f.vy*dt}
+  flurry=flurry.filter(f=>f.age<f.ttl&&f.y<H+G.top+2&&f.x>-G.side-4&&f.x<W+G.side+4)}
+// fades out with an ordered dither, so it stays crisp pixel art
+function drawFlurry(ctx,sc,dom){for(const f of flurry){const l=f.age/f.ttl,x=Math.floor(f.x),y=Math.floor(f.y);if(l>.65&&bay(x,y)<(l-.65)/.35)continue;
+  ctx.fillStyle=PAL.css[f.c?dom.snow0:dom.snow1];ctx.fillRect(x*sc,y*sc,f.z*sc,f.z*sc)}}
 
 // ---------- weather: fixed or automatic ----------
-const WAUTO={seg:null,left:0};
-const WDUR={clear:[3,9],light:[2,6],storm:[1,3.5],mist:[1.5,4]};
-function pickWeather(prev,h){const w={clear:4,light:3,storm:1.4,mist:(h>3&&h<11)?2.4:.9};if(prev)w[prev]=0;if(prev==='storm')w.mist*=.5;
-  let s=0;for(const k in w)s+=w[k];let r=Math.random()*s;for(const k in w){r-=w[k];if(r<=0)return k}return 'clear'}
-function stepWeather(mode,dtReal,dtHours){let target;
-  if(mode==='auto'){if(!WAUTO.seg||WAUTO.left<=0){const k=pickWeather(WAUTO.seg?.k,E.hour),d=WDUR[k];WAUTO.seg={k};WAUTO.left=d[0]+Math.random()*(d[1]-d[0])}
-    WAUTO.left-=dtHours;target=WX[WAUTO.seg.k]}else target=G.scene?.weather?.[mode]||WX[mode]||WX.clear;
-  const k=Math.max(dtHours/.3,dtReal/3),a=1-Math.exp(-k);for(const p in E.wv)E.wv[p]+=((target[p]??0)-E.wv[p])*a}
+// Deal each eligible event once per round. Keep freeze and thaw together
+// so every cold spell has time to settle and then recede.
+const WAUTO={seg:null,left:0,queue:[]};
+function nextWeather(){
+  const previous=WAUTO.seg?.k;
+  if(!WAUTO.queue.length){
+    const q=Object.keys(G.weather).filter(k=>k!=='thaw');
+    for(let i=q.length-1;i>0;i--){
+      const j=Math.floor(Math.random()*(i+1));
+      [q[i],q[j]]=[q[j],q[i]];
+    }
+    if(q[0]===previous)[q[0],q[1]]=[q[1],q[0]];
+    if(q.includes('freeze'))q.splice(q.indexOf('freeze')+1,0,'thaw');
+    WAUTO.queue=q;
+  }
+  const k=WAUTO.queue.shift();
+  WAUTO.seg={k,next:WAUTO.queue[0]};
+  WAUTO.left=2.5+Math.random()*1.5;
+}
+function stepWeather(mode,dtReal,dtHours,opt=G.opt){
+  if(mode==='auto'){
+    if(!WAUTO.seg||WAUTO.left<=0)nextWeather();
+    // Real-time scenes still get a change every few minutes of visible time.
+    WAUTO.left-=Math.max(dtHours,dtReal/90);
+  }else if(WAUTO.seg){
+    WAUTO.seg=null;WAUTO.queue=[];WAUTO.left=0;
+  }
+  const k=mode==='auto'?WAUTO.seg.k:mode;
+  const override=mode==='auto'?'':G.scene.option?.events?.[opt]||'';
+  const id=k+'|'+override;
+  if(E.transition?.id!==id){
+    const target={...(G.weather[k]||WX.clear)};
+    // Old links can combine manual snow or mist with a particular surface.
+    if(override==='freeze'&&k!=='thaw')target.ice=1;
+    if(override==='clouds'&&k!=='fog')target.bank=1;
+    if(override==='fog'&&k!=='clouds'){
+      target.bank=0;
+      if(opt==='fog')target.fog=1;
+    }
+    E.transition={id,from:{...E.wv},target,progress:0};
+  }
+  const tr=E.transition;
+  if(tr.progress===1)return;
+  // Always start from the live values, including when a choice is reversed.
+  // A one-minute day gets a four-second ramp, slower clocks take 10 seconds.
+  tr.progress=cl(tr.progress+Math.max(dtReal/10,dtHours/1.6));
+  const u=tr.progress,a=u*u*(3-2*u);
+  for(const p in E.wv){
+    const v=tr.target[p]??0;
+    E.wv[p]=u===1?v:lerp(tr.from[p],v,a);
+  }
+}
 
 // ---------- real sun times for a place, NOAA approximation (default Denver, Colorado) ----------
 const PLACE={lat:39.7392,lon:-104.9903,tz:'America/Denver',name:'Colorado'};
@@ -374,6 +631,6 @@ function sunNow(d=new Date(),pl=PLACE){const f=new Intl.DateTimeFormat('en-US',{
 function realToNominal(r){const {now,rise,noon,set}=r;if(now>=rise&&now<=set)return now<=noon?RISE+(now-rise)/(noon-rise)*(NOON-RISE):NOON+(now-noon)/(set-noon)*(SET-NOON);
   const rr=now<rise?now+24:now;return (SET+(rr-set)/(rise+24-set)*(RISE+24-SET))%24}
 
-window.PixelScenes={W,H,S,PALS,KEYS,WX,E,G,SCENES,PLACE,register,setup,makeKey,missingKeys,update,render,stepWeather,sunNow,realToNominal,pairAt,WAUTO,KDEF,
+window.PixelScenes={get W(){return W},H,S,PALS,KEYS,WX,E,G,SCENES,PLACE,register,setup,makeKey,missingKeys,update,render,stepWeather,sunNow,realToNominal,pairAt,WAUTO,weatherFor,KDEF,stir,flurry:flurryAt,dropKey,
   palette:()=>PAL,keyName:()=>{const p=anchorAt(((E.hour%24)+24)%24);return p.w<.5?KEYS[p.a].n:KEYS[p.b].n}};
 })();

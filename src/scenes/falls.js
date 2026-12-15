@@ -1,10 +1,11 @@
 // Frozen Falls: a gorge with a waterfall over ice columns, a plunge pool, and a creek that mirrors the scene.
 PixelScenes.register({
   id:'falls',name:'Frozen Falls',
-  option:{label:'Waterfall',values:{frozen:'Frozen solid',thaw:'Thawing'},def:'frozen'},
+  freezes: true,
+  option:{ events: { thaw: 'thaw', frozen: 'freeze' }, label:'Waterfall',values:{frozen:'Frozen solid',thaw:'Thawing'},def:'frozen'},
   newSeed:'Draw a new gorge',
   build(st,S){
-    const {W,H,R,hash2,vn,fbm,rdg,lerp,lit,put,has,SNOW,ROCK,GRAN,ICE,WATER,TWIG}=S,thaw=st.opt==='thaw';
+    const {W,H,R,hash2,vn,fbm,rdg,lerp,lit,put,has,SNOW,ROCK,GRAN,ICE,WATER,TWIG}=S;
     // A wall is a receding plane: u along its depth, v up its height. Strata run along v and converge
     // toward the falls; each stratum has a snow ledge on top, a shadowed lip under it and a cracked face.
     function wall(l,o){
@@ -37,12 +38,12 @@ PixelScenes.register({
       for(let x=Math.round(cx-110);x<cx+110;x++){if(Math.abs(x-cx)<44)continue;const cv=fbm(x*.05,77,3);if(cv<.5||hash2(x,78)<.25)continue;const len=Math.floor((cv-.5)*2*(20+fbm(x*.3,3,2)*60));
         for(let k=0;k<len;k++)put(l,x,lip+k,ICE,lit(((x>>1)%2?.4:-.4),.2,.9),4)}
       // the falls: ice columns over a dark cave, with an open channel
-      const chw=thaw?6.5:2.2,colW=4.5;l.stream=[];
+      const chw=6.5,colW=4.5;l.stream=[];
       for(let y=lip-3;y<base+4;y++){const t=(y-lip)/(base-lip),hw=24+t*20+(fbm(y*.06,5,2)-.5)*6,sway=Math.sin(y*.045)*3;
         for(let x=Math.floor(cx-hw-2);x<=cx+hw+2;x++){
           const dx=x-cx-sway,edge=hw+(fbm(x*.2,y*.05,2)-.5)*5;if(Math.abs(dx)>edge)continue;
           if(y<lip){put(l,x,y,SNOW,lit(dx/hw*.4,-.9,.4),2);continue}
-          if(Math.abs(dx-Math.sin(y*.09)*1.5)<chw){const i=y*l.w+x;l.mat[i]=WATER;l.idx[i]=255;l.stream.push(x,y,0);continue}
+          if(Math.abs(dx-Math.sin(y*.09)*1.5)<chw){const i=y*l.w+x;l.mat[i]=WATER;l.stream.push(x,y,0);continue}
           const cc=(dx+fbm(y*.05,x*.02,2)*7)/colW,ci=Math.floor(cc),cf=cc-ci;
           const colEnd=lip+(base-lip)*(.55+hash2(ci,9)*.6);
           const n=[(cf-.5)*1.9,(fbm(y*.09,ci*3.3,2)-.5)*1.6,.75];
@@ -51,8 +52,8 @@ PixelScenes.register({
       // plunge pool: ice shelf ring and open water
       for(let y=base-6;y<base+16;y++)for(let x=Math.floor(cx-90);x<cx+90;x++){
         const ex2=((x-cx)/86)**2+((y-base-4)/11)**2+(fbm(x*.06,y*.2,2)-.5)*.35;if(ex2>1)continue;
-        const open=((x-cx)/(thaw?60:34))**2+((y-base-4)/(thaw?8:5))**2<1;
-        if(open){const i=y*l.w+x;l.mat[i]=WATER;l.idx[i]=255;l.stream.push(x,y,1)}
+        const open=((x-cx)/60)**2+((y-base-4)/8)**2<1;
+        if(open){const i=y*l.w+x;l.mat[i]=WATER;l.stream.push(x,y,1)}
         else put(l,x,y,fbm(x*.09,y*.3,2)>.5?SNOW:ICE,lit((fbm(x*.08,y*.25,2)-.5)*2,-.8,.5),2)}
       // left wall in shade, right wall in the light; both recede toward the falls
       wall(l,{x0:-4,x1:cx-112,t0:34,t1:lip-12,b0:340,b1:base+4,jag:14,far:.45,len:420,ht:300,strat:22,s:3,n:[.65,0,.75],crack:7,mb:4});
@@ -75,10 +76,9 @@ PixelScenes.register({
     const l4=S.layer(.3,0),t4=new Float32Array(l4.w),y0w=262;
     for(let x=0;x<l4.w;x++){const dx=x-l4.cx;t4[x]=250+fbm(x*.03,21,3)*8+Math.max(0,Math.abs(dx)-150)*.1-Math.max(0,90-Math.abs(dx+8))*.03}
     S.ground(l4,t4,0,1);
-    const ccx=y=>l4.cx-8+Math.sin((y-y0w)*.045+.2)*46*Math.min(1,(y-y0w)/40),chw=y=>7+Math.pow((y-y0w)/98,1.3)*92,frozen=!thaw;
-    const water=[];for(let y=y0w;y<H;y++){const c=ccx(y),w=chw(y)*(1+(fbm(y*.05,3,2)-.5)*.3),kk=y-y0w;for(let x=Math.floor(c-w);x<=c+w;x++){if(x<0||x>=l4.w)continue;const e=(x-c)/w;
+    const ccx=y=>l4.cx-8+Math.sin((y-y0w)*.045+.2)*46*Math.min(1,(y-y0w)/40),chw=y=>7+Math.pow((y-y0w)/98,1.3)*92;
+    const water=[];for(let y=y0w;y<H;y++){const c=ccx(y),w=chw(y)*(1+(fbm(y*.05,3,2)-.5)*.3);for(let x=Math.floor(c-w);x<=c+w;x++){if(x<0||x>=l4.w)continue;const e=(x-c)/w;
       if(Math.abs(e)>.9+(fbm(x*.1,y*.1,2)-.5)*.12){put(l4,x,y,ICE,e<0?.75:.4,1);continue}
-      if(frozen&&fbm(x*.04,y*.12,3)>.56+kk*.0015){put(l4,x,y,fbm(x*.1,y*.3,2)>.45?SNOW:ICE,.7,1);continue}
       put(l4,x,y,WATER,.3);water.push(x,y)}}
     for(let i=0;i<16;i++){const y=y0w+8+Math.floor(R()*(H-y0w)),side=R()<.5?-1:1,inside=R()<.35,c=ccx(y),w=chw(y);
       const x=Math.round(c+side*(inside?w*R()*.7:w+2+R()*6)),s=1+(y-y0w)/50;S.boulder(l4,x,y,(3+R()*4)*s,(2+R()*2.5)*s,0,R()<.5?ROCK:GRAN,-.15)}
@@ -104,7 +104,7 @@ PixelScenes.register({
     S.spruce(l6,Math.round(l6.cx+318),H+12,Math.round(H*1.05),{snow:.66});
 
     const creek=[];for(let k=0;k<water.length;k+=2){const x=water[k],y=water[k+1];if(l4.mat[y*l4.w+x]===WATER)creek.push(x,y,0)}
-    const cx3=l3.cx,sp=thaw?44:34,fw=thaw?10:5,hz3=Math.round(l3.hz*20)+2;
+    const cx3=l3.cx,sp=44,fw=10,hz3=Math.round(l3.hz*20)+2;
     return{
       layers:[{L:l1,f:.03,fog:1},{L:l2,f:.07,fog:.85},{L:l3,f:.13,fog:.6},{L:l4,f:.3,fog:.3},{L:l5,f:.55,fog:.12},{L:l6,f:.95,fog:.04}],
       horizon:148,
@@ -119,7 +119,7 @@ PixelScenes.register({
         // the creek mirrors the scene above it
         {layer:3,list:creek,color:(kind,x,y,t,K)=>S.reflect(K,x,y,t),hd:true}],
       reflection:{layer:3,y0:y0w},
-      spray:{layer:2,x:cx3,y:240,spread:60,count:thaw?70:34},
+      spray:{layer:2,x:cx3,y:240,spread:60,count:70},
       mist:{layer:2,y0:186,h:92,center:232}};
   }
 });

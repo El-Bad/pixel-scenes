@@ -12,10 +12,11 @@
 *{box-sizing:border-box;min-width:0}
 html,body{margin:0;height:100%;background:#000;color:var(--ink);font:15px/1.45 "Mona Sans",system-ui,sans-serif;overflow:hidden}
 #stage{position:fixed;inset:0;overflow:hidden;background:#000}
-#cv{position:absolute;image-rendering:pixelated}
+#stage canvas{position:absolute;image-rendering:pixelated}
 #toggle{position:fixed;right:16px;bottom:16px;z-index:3;display:flex;align-items:center;gap:8px;height:44px;padding:0 16px;border-radius:22px;border:1px solid rgb(255 255 255 / .18);background:rgb(17 17 17 / .82);color:var(--ink);font:500 14px "Mona Sans",sans-serif;cursor:pointer;transition:transform .15s,opacity .3s}
 #toggle:hover{transform:translateY(-1px)}#toggle:active{transform:translateY(1px)}
 body.idle #toggle{opacity:0}
+body.wallpaper:not(.controls) #toggle,body.wallpaper:not(.controls) #panel,body.wallpaper #load,body.wallpaper #fs{display:none!important}
 #panel{position:fixed;top:16px;right:16px;bottom:76px;width:380px;z-index:2;background:var(--panel);border:1px solid var(--line);border-radius:14px;padding:18px 18px 20px;overflow:auto;transition:transform .28s cubic-bezier(.2,.8,.2,1),opacity .28s;display:grid;gap:18px;align-content:start}
 #panel[hidden]{display:grid;transform:translateX(calc(100% + 24px));opacity:0;pointer-events:none}
 h2{margin:0;font:500 13px/1 "Mona Sans";color:var(--mut)}
@@ -30,6 +31,23 @@ button:focus-visible,input:focus-visible{outline:2px solid var(--acc);outline-of
 input[type=range]{width:100%;accent-color:var(--acc);height:28px}
 .ticks{display:flex;justify-content:space-between;color:var(--mut);font:12px "Geist Mono",monospace;margin-top:-4px}
 .grp{display:grid;gap:8px;padding-top:14px;border-top:1px solid var(--line)}
+#stage iframe{position:absolute;border:0;pointer-events:none}
+#desktopClock{position:fixed;z-index:1;pointer-events:none;color:#fff8e7;text-shadow:0 2px 5px #0c1429,0 1px 20px #0c1429c0;line-height:1.1;font-weight:500;font-variant-numeric:tabular-nums;white-space:nowrap;text-align:center;padding:.24em .4em;user-select:none}
+#clockDate{display:block;font-size:.36em;margin-top:.2em;letter-spacing:.03em}
+#clockGrip{display:none;position:absolute;bottom:0;right:0;width:20px;height:20px;border:solid #fff8e7;border-width:0 3px 3px 0;cursor:nwse-resize}
+.controls #desktopClock{pointer-events:auto;cursor:move;touch-action:none;outline:1px dashed #fff9;border-radius:6px;background:#1016243b}
+.controls #clockGrip{display:block}
+#displayGroup label,#clockGroup label,#wpgrp label{display:flex;align-items:center;justify-content:space-between;gap:8px;font-size:14px}
+#panel select{background:#242424;color:var(--ink);border:1px solid #444;border-radius:7px;padding:6px 8px;max-width:210px}
+#clockOptions,#scenePair{display:grid;gap:8px}
+button:disabled{opacity:.4;cursor:default}
+#displayGroup[hidden],#clockDate[hidden],#targetRow[hidden],#scenePair[hidden],#clockGroup[hidden],#clockOptions[hidden],#alignment[hidden],#guides[hidden]{display:none}
+#alignment label{display:flex;justify-content:space-between;align-items:center;gap:8px;font-size:14px}
+#alignment output{font:13px monospace;color:var(--ink)}
+#alignment input[type=number]{width:70px;padding:5px;border-radius:6px;border:1px solid var(--line);background:#222;color:var(--ink)}
+#guides{position:fixed;inset:0;pointer-events:none}
+#guides svg{position:absolute;overflow:hidden}
+#sceneOptions:empty,#weatherOptions:empty,#wnote:empty{display:none}
 .grp:first-of-type{border-top:0;padding-top:0}
 .cat{flex-basis:100%;color:var(--mut);font-size:12px;margin-top:4px}
 .note{color:var(--mut);font-size:13px;min-height:18px}
@@ -43,6 +61,8 @@ code{font:12px "Geist Mono",monospace;color:#d8cfc6;overflow-wrap:anywhere}
 </head>
 <body>
 <div id="stage"><canvas id="cv" width="640" height="360" role="img" aria-label="An animated pixel art winter landscape through day and night"></canvas></div>
+<div id="desktopClock" hidden><span id="clockTime"></span><span id="clockDate"></span><span id="clockGrip"></span></div>
+<div id="guides" aria-hidden="true" hidden></div>
 <p id="load">Preparing the light…</p>
 <button id="toggle" type="button" aria-expanded="false" aria-controls="panel">Show controls <kbd style="font:12px 'Geist Mono';opacity:.6">H</kbd></button>
 <aside id="panel" hidden aria-label="Scene controls">
@@ -58,17 +78,71 @@ code{font:12px "Geist Mono",monospace;color:#d8cfc6;overflow-wrap:anywhere}
   <div class="grp">
     <h2>Weather</h2>
     <div class="row" data-k="weather"></div>
+    <div id="weatherOptions"></div>
     <p class="note" id="wnote"></p>
   </div>
   <div class="grp">
     <h2>Scene</h2>
     <div class="row" data-k="scene"></div>
-    <div class="row" data-k="opt" id="optrow"></div>
+    <div id="sceneOptions"><div class="row" data-k="opt" id="optrow"></div></div>
     <div class="row" data-k="pal"></div>
     <div class="sw" id="sw"></div>
     <div class="row" data-k="cam"></div>
     <div class="row"><button class="o" type="button" id="hd" aria-pressed="false">Sharp reflections</button></div>
     <div class="row"><button class="o" type="button" id="seed">Draw a new one</button><button class="o" type="button" id="fs">Go fullscreen</button><button class="o" type="button" id="save">Save 4K wallpaper</button></div>
+  </div>
+  <section class="grp" id="displayGroup" hidden>
+    <h2>Displays</h2>
+    <div class="row" id="displayModes">
+      <button class="o" type="button" data-mode="single">Single</button>
+      <button class="o" type="button" data-mode="duplicate">Duplicate</button>
+      <button class="o" type="button" data-mode="separate">Separate</button>
+      <button class="o" type="button" data-mode="span">Span</button>
+    </div>
+    <label id="targetRow">Show on <select id="screenTarget"></select></label>
+    <div id="scenePair" hidden>
+      <label>Left screen <select id="leftScene"></select></label>
+      <label>Right screen <select id="rightScene"></select></label>
+    </div>
+    <p class="note" id="displayNote"></p>
+  </section>
+  <div class="grp" id="wpgrp" style="display:none">
+    <h2>Wallpaper</h2>
+    <div class="row" id="wpfps"></div>
+    <div class="row"><button class="o" type="button" id="wpint" aria-pressed="false">Cursor stirs the snow</button><button class="o" type="button" id="wpcov" aria-pressed="false">Draw less while windows cover the desktop</button><button class="o" type="button" id="wpauto" aria-pressed="false">Start with Windows</button></div>
+    <label>Renderer <select id="renderer"><option value="cpu">CPU</option><option value="auto">Hardware accelerated</option></select></label>
+    <p class="note" id="renderNote">Changing the renderer reloads the wallpaper when you close the controls. For lower CPU use, turn off sharp reflections or choose 30 fps.</p>
+    <label>Foreground snow <select id="snowMode"><option value="off">Off</option><option value="weather">Follow weather</option><option value="always">Always</option></select></label>
+    <p class="note">Above shortcuts and windowed apps. Hides on screens with a maximized or full-screen app.</p>
+    <p class="note" id="wpnote"></p>
+  </div>
+  <section class="grp" id="clockGroup" hidden>
+    <h2>Desktop clock</h2>
+    <div class="row"><button class="o" type="button" data-clock="on">Show clock</button></div>
+    <div id="clockOptions" hidden>
+      <div class="row"><button class="o" type="button" data-clock="seconds">Seconds</button><button class="o" type="button" data-clock="date">Date</button><button class="o" type="button" data-clock="h24">24-hour time</button></div>
+      <label>Date format <select id="dateFormat">
+        <option value="short">Tue, Dec 15, 2026</option><option value="long">Tuesday, December 15</option>
+        <option value="iso">2026-12-15</option><option value="day">15/12/2026</option><option value="us">12/15/2026</option>
+      </select></label>
+      <label for="clockSize">Size · default 52 px <output id="sizeValue"></output></label>
+      <input id="clockSize" type="range" min="24" max="120" value="52">
+      <p class="note">Colorado time. Drag the clock to either screen or drag its corner to resize while the controls are open.</p>
+      <div class="row"><button class="o" type="button" id="clockReset">Reset position and size</button></div>
+    </div>
+  </section>
+  <div class="grp" id="alignment" hidden>
+    <h2>Monitor alignment</h2>
+    <div class="row"><button type="button" class="o" id="moveLeft" aria-pressed="false">Left screen</button><button type="button" class="o" id="moveRight" aria-pressed="true">Right screen</button></div>
+    <label for="gap">Horizontal · default 0 mm <output id="gapValue" for="gap"></output></label>
+    <input id="gap" type="range" min="-50" max="100" step="1" value="0">
+    <div class="ticks"><span>Left</span><span>Right</span></div>
+    <label for="drop">Vertical · default 0 mm <output id="dropValue" for="drop"></output></label>
+    <input id="drop" type="range" min="-75" max="75" step="1" value="0">
+    <div class="ticks"><span>Higher</span><span>Lower</span></div>
+    <label for="height">Lit height · default 340 mm <input id="height" type="number" min="250" max="800" step="1" value="340"></label>
+    <p class="note">Select the screen to adjust. Match the horizontal guide first, then line up the diagonals. Include both bezels in the gap.</p>
+    <div class="row"><button class="o" type="button" id="guideToggle" aria-pressed="false">Show guides</button><button class="o" type="button" id="alignReset">Reset offsets</button></div>
   </div>
   <div class="grp">
     <h2>Favorites</h2>
@@ -81,6 +155,7 @@ code{font:12px "Geist Mono",monospace;color:#d8cfc6;overflow-wrap:anywhere}
     <p class="note" id="note" aria-live="polite"></p>
   </div>
 </aside>
+<script src="src/desktop-clock.js"></script>
 <script src="src/palettes.js"></script>
 <script src="src/engine.js"></script>
 <script src="src/kit.js"></script>
@@ -97,22 +172,36 @@ code{font:12px "Geist Mono",monospace;color:#d8cfc6;overflow-wrap:anywhere}
 <script src="src/scenes/shrine.js"></script>
 <script src="src/scenes/gorge.js"></script>
 <script src="src/scenes/mirrorlake.js"></script>
+<script src="src/scenes/highcountry.js"></script>
+<script src="src/scenes/silverthread.js"></script>
+<script src="src/scenes/glasswater.js"></script>
+<script src="src/scenes/lanternpass.js"></script>
 <!-- new scenes go above this line (tools/new-scene.mjs adds them) -->
 <script>
 {
-const F=window.PixelScenes,W=F.W,H=F.H,$=id=>document.getElementById(id);
+const F=window.PixelScenes,H=F.H,$=id=>document.getElementById(id);
+let W=F.W;
+// wallpaper mode (?wallpaper, for the desktop host in wallpaper/): no controls, a frame rate cap (?fps=, 15 by default), and the cursor stirs the snow
+const WP=/[?&]wallpaper\b/.test(location.search);let FPS=+((/[?&]fps=(\d+)/.exec(location.search)||[])[1]||(WP?15:0));
+if(WP)document.body.classList.add('wallpaper');
+// the desktop host (wallpaper/), when the page runs inside it; controls is true while it has brought the scene forward to change it
+const satellite=window!==window.top&&location.search.includes('satellite');
+const cpu=WP&&new URLSearchParams(location.search).has('cpu');
+const HOST=WP&&!satellite&&window.chrome&&window.chrome.webview||null;let controls=false;
+const clock=HOST?window.createDesktopClock(HOST):null;
+let mode='span',target=0,other='glasswater',displayCount=1,snowMode='off';
 // when the page runs inside a frame (an embed), links point here instead of the frame's address
 const SHARE_URL=document.documentElement.dataset.share||'';
 const OPTS={mode:[['cycle','Day cycle'],['hold','Hold'],['real','Real time, '+F.PLACE.name]],len:[['1','1 min day'],['5','5 min'],['20','20 min'],['60','1 hour']],
-  weather:[['auto','Automatic'],['clear','Clear'],['light','Light snow'],['storm','Snowstorm'],['mist','Valley mist']],
-  scene:Object.values(F.SCENES).map(s=>[s.id,s.name]),opt:[],
+  weather:[],
+  scene:Object.values(F.SCENES).map(s=>[s.id,s.name+(WP&&s.panorama?' ↔':'')]),opt:[],
   pal:Object.keys(F.PALS).map(k=>[k.toLowerCase().replace(/[^a-z0-9]/g,''),k]),cam:[['glide','Glide'],['whole','Whole pixel'],['still','Still']]};
 const PAL=Object.fromEntries(OPTS.pal);
 const optsFor=id=>{const o=F.SCENES[id].option;return o?Object.entries(o.values):[['std','Default']]};
 const optDef=id=>F.SCENES[id].option?.def||'std';
-// a scene can bring weather of its own (scene.weather), offered only while it is shown
-const BASEWX=OPTS.weather.slice(),weatherFor=id=>BASEWX.concat(Object.entries(F.SCENES[id]?.weather||{}).map(([k,w])=>[k,w.n]));
-let st={scene:'falls',mode:'cycle',len:'5',hour:13,weather:'auto',opt:'frozen',pal:'resurrect64',seed:11,cam:'still',hd:false,paused:false};
+const weatherFor=id=>[['auto','Automatic'],...Object.entries(F.weatherFor(F.SCENES[id])).map(([k,w])=>[k,w.n])];
+const eventOptions=()=>F.SCENES[st.scene].option?.events;
+let st={scene:'moonveil',mode:'real',len:'5',hour:12,weather:'auto',opt:'aurora',pal:'duel256',seed:11,cam:'still',hd:true,paused:false};
 OPTS.opt=optsFor(st.scene);
 // #scene-mode-hhmm-weather-option-palette-seed-camera, e.g. #falls-cycle5-1300-auto-frozen-resurrect64-11-still
 // (links without the scene in front are Frozen Falls links from before scenes existed; -hd on the end turns on sharp reflections)
@@ -121,16 +210,25 @@ const toHash=()=>[st.scene,st.mode==='cycle'?'cycle'+st.len:st.mode,hhmm(st.hour
 function fromHash(h){let p=(h||'').replace(/^#/,'').split('-');if(!F.SCENES[p[0]])p=['falls',...p];if(p.length<7)return false;const m=/^(cycle)(\d+)$|^(hold|real)$/.exec(p[1]);
   if(!m||!/^\d{4}$/.test(p[2])||!weatherFor(F.SCENES[p[0]]?p[0]:'falls').some(o=>o[0]===p[3])||!optsFor(p[0]).some(o=>o[0]===p[4])||!PAL[p[5]]||!/^\d+$/.test(p[6]))return false;
   Object.assign(st,{scene:p[0],mode:m[1]?'cycle':m[3],len:m[2]&&OPTS.len.some(o=>o[0]===m[2])?m[2]:st.len,hour:+p[2].slice(0,2)+(+p[2].slice(2))/60,weather:p[3],opt:p[4],pal:p[5],seed:+p[6],cam:OPTS.cam.some(o=>o[0]===p[7])?p[7]:st.cam,hd:p[8]==='hd'});return true}
-try{const s=JSON.parse(localStorage.getItem('pixelscenes1')||'null');if(s&&!location.hash)fromHash('#'+s)}catch(e){}
+try{const s=JSON.parse(localStorage.getItem('pixelscenes1')||'null');if(s&&!WP&&!location.hash)fromHash('#'+s)}catch(e){}
 fromHash(location.hash);
-let lastHash='';const saveHash=()=>{const h=toHash();if(h===lastHash)return;lastHash=h;try{history.replaceState(null,'','#'+h)}catch(e){}try{localStorage.setItem('pixelscenes1',h)}catch(e){}$('code').textContent='#'+h};
-addEventListener('hashchange',()=>{if(location.hash.slice(1)!==toHash()){const old={...st};if(fromHash(location.hash)){if(old.scene!==st.scene||old.seed!==st.seed||old.opt!==st.opt||old.pal!==st.pal)rebuild();ui()}}});
+let lastHash='';const saveHash=()=>{if(WP){const h=toHash();if(h!==lastHash){lastHash=h;$('code').textContent='#'+h;if(controls&&HOST)HOST.postMessage({t:'state',hash:h})}return}const h=toHash();if(h===lastHash)return;lastHash=h;try{history.replaceState(null,'','#'+h)}catch(e){}try{localStorage.setItem('pixelscenes1',h)}catch(e){}$('code').textContent='#'+h};
+function selectScene(hash){
+  if(hash===toHash())return;
+  const old={...st};if(!fromHash(hash))return;
+  if(old.scene!==st.scene||old.seed!==st.seed||(old.opt!==st.opt&&!eventOptions())||old.pal!==st.pal)rebuild();
+  ui()
+}
+addEventListener('hashchange',()=>selectScene(location.hash.slice(1)));
 
 // panel
 const panel=$('panel'),tog=$('toggle');
-function setPanel(open){panel.hidden=!open;tog.setAttribute('aria-expanded',open);tog.firstChild.textContent=open?'Hide controls ':'Show controls '}
+function setPanel(open){if(!open&&!$('guides').hidden)showGuides(false);panel.hidden=!open;tog.setAttribute('aria-expanded',open);tog.firstChild.textContent=open?'Hide controls ':'Show controls ';
+  if(WP&&!open&&controls&&HOST){controls=false;HOST.postMessage({t:'close',hash:toHash()})}}
 tog.addEventListener('click',()=>setPanel(panel.hidden));
-addEventListener('keydown',e=>{if((e.key==='h'||e.key==='H')&&!/INPUT|TEXTAREA/.test(document.activeElement.tagName))setPanel(panel.hidden)});
+addEventListener('keydown',e=>{const typing=/INPUT|TEXTAREA/.test(document.activeElement.tagName);
+  if(WP){if(controls&&(e.key==='Escape'||(!typing&&(e.key==='h'||e.key==='H'))))setPanel(false);return}
+  if((e.key==='h'||e.key==='H')&&!typing)setPanel(panel.hidden)});
 let idleT;const wake=()=>{document.body.classList.remove('idle');clearTimeout(idleT);idleT=setTimeout(()=>{if(panel.hidden)document.body.classList.add('idle')},3500)};
 addEventListener('pointermove',wake);addEventListener('keydown',wake);wake();
 
@@ -141,26 +239,46 @@ const fill=el=>{if(el.dataset.k!=='scene'){el.innerHTML=OPTS[el.dataset.k].map(b
   el.innerHTML=cats.map(c=>(c?`<span class="cat">${c}</span>`:'')+OPTS.scene.filter(o=>(F.SCENES[o[0]].category||'')===c).map(btn).join('')).join('')};
 document.querySelectorAll('[data-k]').forEach(el=>{const k=el.dataset.k;fill(el);
   el.addEventListener('click',e=>{const b=e.target.closest('button');if(!b)return;const was=st[k];st[k]=b.dataset.v;
-    if(k==='weather'&&st.weather==='auto')F.WAUTO.seg=null;
     if(k==='scene'&&was!==st.scene){st.opt=optDef(st.scene);if(!weatherFor(st.scene).some(o=>o[0]===st.weather))st.weather='auto'}
-    if((k==='scene'||k==='opt'||k==='pal')&&was!==st[k])rebuild();ui()})});
+    if(k==='weather'||k==='scene'){
+      const opt=Object.keys(eventOptions()||{}).find(key=>eventOptions()[key]===st.weather);
+      if(opt)st.opt=opt;
+      hashT=0;
+    }
+    if((k==='scene'||(k==='opt'&&!eventOptions())||k==='pal')&&was!==st[k])rebuild();
+    ui()})});
 $('hour').addEventListener('input',e=>{st.hour=+e.target.value/60;if(st.mode==='real')st.mode='hold';ui()});
 $('play').addEventListener('click',()=>{st.paused=!st.paused;ui()});
 $('hd').addEventListener('click',()=>{st.hd=!st.hd;ui()});
 $('seed').addEventListener('click',()=>{st.seed=Math.floor(Math.random()*1e6);rebuild();ui()});
 $('fs').addEventListener('click',()=>{(document.fullscreenElement?document.exitFullscreen():$('stage').requestFullscreen()).catch(()=>{$('note').textContent='Fullscreen is blocked here. Open the page in its own tab.'})});
-$('copy').addEventListener('click',async()=>{const inFrame=window.top!==window,link=(inFrame&&SHARE_URL?SHARE_URL:location.href.split('#')[0])+'#'+toHash();
+$('copy').addEventListener('click',async()=>{const inFrame=window.top!==window,link=(WP?'https://el-bad.github.io/pixel-scenes/':inFrame&&SHARE_URL?SHARE_URL:location.href.split('#')[0])+'#'+toHash();
   try{await navigator.clipboard.writeText(link);$('note').textContent='Copied the scene link.'}catch(e){$('note').textContent='Copy is blocked here. The scene code is #'+toHash()}});
 
 // favorite views: [name, scene link]; add your own here
-const FAVS=[['Duel noon falls','gorge-cycle5-1346-auto-flowing-duel256-11-still'],['Storm lake, sharp reflections','mirrorlake-real-0901-storm-open-duel256-11-still-hd'],['Moonveil aurora','moonveil-hold-0215-dust-aurora-duel256-11-still-hd'],['Shrine at sunrise','shrine-hold-0648-mist-sea-duel256-11-still']];
+const FAVS=[['Duel noon falls','gorge-cycle5-1346-auto-flowing-duel256-11-still'],['Storm lake, sharp reflections','mirrorlake-real-0901-storm-open-duel256-11-still-hd'],['Moonveil aurora','moonveil-hold-0215-dust-aurora-duel256-11-still-hd'],['Shrine at sunrise','shrine-hold-0648-mist-sea-duel256-11-still'],
+  ['Silverthread Falls','silverthread-cycle5-1346-auto-flowing-duel256-11-still-hd'],
+  ['Glasswater Lake','glasswater-real-0901-storm-open-duel256-11-still-hd'],
+  ['Lantern Pass','lanternpass-hold-0648-mist-sea-duel256-11-still']];
 $('favs').innerHTML=FAVS.map(f=>`<button class="o" type="button" data-h="${f[1]}">${f[0]}</button>`).join('');
-$('favs').addEventListener('click',e=>{const b=e.target.closest('button');if(b)location.hash=b.dataset.h});
+$('favs').addEventListener('click',e=>{const b=e.target.closest('button');if(b)selectScene(b.dataset.h)});
 const fmt=h=>{h=((h%24)+24)%24;let H12=Math.floor(h)%12||12;const m=Math.floor((h%1)*60);return `${H12}:${String(m).padStart(2,'0')} ${h<12?'AM':'PM'}`};
 let real=null,realAt=0;
 function ui(){
-  const sc0=F.SCENES[st.scene];OPTS.opt=optsFor(st.scene);const or=$('optrow');if(or.dataset.for!==st.scene){or.dataset.for=st.scene;fill(or)}or.style.display=sc0.option?'':'none';
+  if(HOST){displayUI();syncOther()}
+  if(cpu)resize();
+  const sc0=F.SCENES[st.scene],or=$('optrow'),events=eventOptions();
+  if(or.dataset.for!==st.scene){
+    OPTS.opt=optsFor(st.scene);or.dataset.for=st.scene;fill(or);
+    $(events?'weatherOptions':'sceneOptions').append(or);
+  }
+  // A manual weather choice can still be combined with a fixed surface.
+  // Automatic and explicit surface events already control these options.
+  const show=sc0.option&&(!events||(st.weather!=='auto'&&!Object.values(events).includes(st.weather)));
+  or.parentElement.hidden=!show;
+  $('wnote').textContent='';
   OPTS.weather=weatherFor(st.scene);const wr=document.querySelector('[data-k=weather]');if(wr.dataset.for!==st.scene){wr.dataset.for=st.scene;fill(wr)}
+  $('save').textContent=W>640?'Save panorama':'Save 4K wallpaper';
   $('seed').textContent=sc0.newSeed||'Draw a new one';$('hd').setAttribute('aria-pressed',String(st.hd));F.E.hdRefl=st.hd;
   document.querySelectorAll('[data-k] button').forEach(b=>b.setAttribute('aria-pressed',String(b.dataset.v===String(st[b.parentElement.dataset.k]))));
   $('lens').style.display=st.mode==='cycle'?'':'none';$('play').style.display=st.mode==='real'?'none':'';
@@ -168,44 +286,400 @@ function ui(){
   $('sw').innerHTML=F.palette()?F.palette().hex.map(h=>`<i style="background:#${h}"></i>`).join(''):'';saveHash()}
 
 // rendering at whole-number scale, covering the screen
-const cvs=$('cv'),stage=$('stage');let ctx=cvs.getContext('2d'),sc=1;
-function resize(){const dpr=devicePixelRatio||1,bw=stage.clientWidth,bh=stage.clientHeight,fs=!!document.fullscreenElement;
-  sc=Math.max(1,Math.ceil(Math.max(bw*dpr/W,bh*dpr/H)-(fs?.001:0)));cvs.width=W*sc;cvs.height=H*sc;const cw=W*sc/dpr,ch=H*sc/dpr;
-  cvs.style.width=cw+'px';cvs.style.height=ch+'px';cvs.style.left=Math.round((bw-cw)/2)+'px';cvs.style.top=Math.round((bh-ch)/2)+'px';ctx=cvs.getContext('2d')}
+const stage=$('stage'),cvs=$('cv');
+let monitors=[],views=[],layoutKey='',visible=null;
+let companion=null,otherKey='',otherState='',lastSnow='',otherSnow=0;
+const isWide=()=>WP&&!satellite&&mode==='span'&&F.SCENES[st.scene].panorama;
+function displayUI(){
+  $('displayGroup').hidden=displayCount<2;
+  const span=!!F.SCENES[st.scene].panorama;
+  const active=mode==='span'&&!span?'single':mode;
+  for(const b of $('displayModes').querySelectorAll('button')){
+    b.disabled=b.dataset.mode==='span'&&!span;
+    b.setAttribute('aria-pressed',String(active===b.dataset.mode));
+  }
+  $('targetRow').hidden=active!=='single';
+  $('scenePair').hidden=active!=='separate';
+  $('leftScene').value=st.scene;$('rightScene').value=other;
+  $('displayNote').textContent=(active==='separate'?'Each screen has its own scene. Time, palette and weather controls apply to both. ':'')+
+    '↔ marks scenes that can span your displays. Other scenes can still be duplicated or shown separately.';
+}
+function sendDisplay(){
+  HOST.postMessage({t:'display',mode,target,other});
+  displayUI();resize();syncOther();
+}
+if(HOST){
+  for(const id of ['leftScene','rightScene'])
+    for(const [key,name] of OPTS.scene)$(id).add(new Option(name,key));
+  $('leftScene').onchange=e=>document.querySelector('[data-k=scene] [data-v="'+e.target.value+'"]').click();
+  $('rightScene').onchange=e=>{other=e.target.value;sendDisplay()};
+  $('screenTarget').onchange=e=>{target=+e.target.value;sendDisplay()};
+  $('displayModes').onclick=e=>{
+    if(e.target.dataset.mode){mode=e.target.dataset.mode;sendDisplay()}
+  };
+}
+function positionOther(screen){
+  if(!screen){
+    companion?.remove();companion=null;otherKey=otherState='';otherSnow=0;
+    return;
+  }
+  if(!companion){
+    companion=document.createElement('iframe');
+    companion.title='Second wallpaper scene';
+    companion.tabIndex=-1;
+    companion.onload=()=>{otherKey=otherState='';syncOther()};
+    const path=location.href.split('?')[0];
+    companion.src=path+'?wallpaper&satellite&fps='+FPS+(cpu?'&cpu':'')+'#'+otherHash();
+    stage.append(companion);
+  }
+  const px=n=>n/devicePixelRatio+'px';
+  Object.assign(companion.style,{left:px(screen.x),top:px(screen.y),width:px(screen.width),height:px(screen.height)});
+  companion.index=screen.index;
+  syncOther();
+}
+function otherHash(){
+  const parts=toHash().split('-');
+  parts[0]=other;parts[4]=optDef(other);
+  if(!weatherFor(other).some(([k])=>k===st.weather))parts[3]='auto';
+  return parts.join('-');
+}
+function syncOther(){
+  if(!companion)return;
+  const hash=otherHash(),state=JSON.stringify([held||(!controls&&visible?.[companion.index]===false),FPS,st.paused,snowMode]);
+  if(hash===otherKey&&state===otherState)return;
+  companion.contentWindow.postMessage({t:'sync',hash:hash!==otherKey?hash:null,flags:JSON.parse(state)},'*');
+  otherKey=hash;otherState=state;
+}
+function reportSnow(){
+  if(snowMode!=='weather')return;
+  const a=Math.round(F.E.wv.snow*100/3),b=companion?otherSnow:a;
+  const key=a+'|'+b;
+  if(lastSnow===key)return;
+  lastSnow=key;
+  if(satellite)parent.postMessage({t:'snowLevel',a},'*');
+  else HOST?.postMessage({t:'snowLevel',a,b});
+}
+let alignment={gap:0,drop:0,height:340,left:0,leftDrop:0},pair=false,editingLeft=false;
+function showGuides(on){
+  const guides=$('guides');
+  guides.hidden=!on;
+  $('guideToggle').setAttribute('aria-pressed',String(on));
+  $('guideToggle').textContent=on?'Hide guides':'Show guides';
+  guides.replaceChildren();
+  if(!on)return;
+  // The diagonal segments should continue straight across the bezels.
+  const seam=views[0].m.cols;
+  for(const {m,x,y,left} of views){
+    const svg=document.createElementNS('http://www.w3.org/2000/svg','svg');
+    svg.setAttribute('viewBox',[x+left,y,m.cols,H].join(' '));
+    svg.setAttribute('preserveAspectRatio','none');
+    const px=n=>n/devicePixelRatio+'px';
+    Object.assign(svg.style,{left:px(m.x),top:px(m.y),width:px(m.width),height:px(m.height)});
+    for(const [color,stroke] of [['#101827',2.5],['#ffec9a',1]]){
+      const lines=document.createElementNS(svg.namespaceURI,'path');
+      lines.setAttribute('d','M'+(seam-300)+' 180h600 M'+(seam-300)+' -40l600 360 M'+(seam-300)+' 400l600 -360');
+      lines.setAttribute('stroke',color);lines.setAttribute('stroke-width',stroke);
+      svg.append(lines);
+    }
+    guides.append(svg);
+  }
+}
+function alignViews(){
+  const {gap,drop,height,left,leftDrop}=alignment;
+  const dx=editingLeft?left:gap,dy=editingLeft?leftDrop:drop;
+  $('gapValue').textContent=dx+' mm';
+  $('dropValue').textContent=dy===0?'0 mm':Math.abs(dy)+' mm '+(dy>0?'lower':'higher');
+  for(const [i,v] of views.entries()){
+    // The other pane stays fixed while either physical offset changes.
+    const round=n=>Math.round(n*H/height*v.sc)/v.sc;
+    v.x=v.start+(pair?round(i?gap:left):0);
+    v.y=pair?round(i?drop:leftDrop):0;
+    // A lower monitor crops the sky. Keep those rows in the backing canvas
+    // so the lake can still sample the same mountain on both displays.
+    v.extra=Math.max(0,v.y);
+    const crop=v.extra*v.h/H/devicePixelRatio;
+    for(const canvas of v.software?[v.canvas,v.software.front.canvas]:[v.canvas]){
+      const rows=Math.round((H+v.extra)*v.sc);
+      if(canvas.height!==rows)canvas.height=rows;
+      canvas.style.top=v.top-crop+'px';
+      canvas.style.height=v.h/devicePixelRatio+crop+'px';
+      if(v.clip)canvas.style.clipPath='inset('+crop+'px '+v.clip+')';
+    }
+    if(v.software){
+      const s=v.software, lake=F.SCENES.moonveil.lake;
+      const row=s.h/H/devicePixelRatio,col=v.m.width/v.m.cols/devicePixelRatio;
+      const depth=H-lake+Math.min(50,Math.max(0,v.y));
+      s.water.style.top=s.top+(lake-v.y)*row+'px';
+      s.water.style.height=depth*row+'px';
+      const right=pair?(v.span-v.m.cols-v.left)*col:0;
+      s.water.style.clipPath='inset(0px '+right+'px '+(Math.max(0,-v.y)*row)+'px '+v.left*col+'px)';
+    }
+  }
+  // Compute only the extra rows of aurora the two views actually need.
+  F.E.skyMargin=pair?Math.ceil(-Math.min(0,drop,leftDrop)*H/height):0;
+  if(!$('guides').hidden)showGuides(pair);
+  if(held&&!pendingBuild&&F.G.layers)drawViews();
+}
+function setAlignment(values,send=false){
+  const limit=(n,a,b)=>Math.max(a,Math.min(b,Math.round(+n||0)));
+  alignment={gap:limit(values.gap,-50,100),drop:limit(values.drop,-75,75),
+    height:limit(values.height||340,250,800),left:limit(values.left,-100,50),leftDrop:limit(values.leftDrop,-75,75)};
+  $('moveLeft').setAttribute('aria-pressed',String(editingLeft));
+  $('moveRight').setAttribute('aria-pressed',String(!editingLeft));
+  $('gap').min=editingLeft?-100:-50;$('gap').max=editingLeft?50:100;
+  $('gap').value=editingLeft?alignment.left:alignment.gap;
+  $('drop').value=editingLeft?alignment.leftDrop:alignment.drop;
+  $('height').value=alignment.height;
+  alignViews();
+  if(send)HOST.postMessage({t:'alignment',...alignment});
+}
+if(HOST){
+  for(const k of ['gap','drop','height']){
+    const input=$(k);
+    const field=()=>editingLeft&&k!=='height'?(k==='gap'?'left':'leftDrop'):k;
+    input.addEventListener('input',()=>{
+      if(input.value!==''&&input.validity.valid)setAlignment({...alignment,[field()]:+input.value},true);
+    });
+    input.addEventListener('change',()=>{input.value=alignment[field()]});
+  }
+  $('moveLeft').onclick=()=>{editingLeft=true;setAlignment(alignment)};
+  $('moveRight').onclick=()=>{editingLeft=false;setAlignment(alignment)};
+  $('alignReset').onclick=()=>setAlignment({...alignment,gap:0,drop:0,left:0,leftDrop:0},true);
+  $('guideToggle').onclick=()=>showGuides($('guides').hidden);
+}
+function drawViews(){
+  for(const v of views){
+    if(!controls&&visible?.[v.index]===false)continue;
+    const {ctx,sc,x,y}=v;
+    const origin=y-v.extra;
+    ctx.setTransform(1,0,0,1,-x*sc,-origin*sc);
+    if(v.software){
+      const {front,water}=v.software;
+      front.setTransform(1,0,0,1,-x,-origin);
+      front.clearRect(x,origin,v.span,H+v.extra);
+      water.hidden=F.E.wv.ice===1;
+    }
+    F.render(ctx,sc,st.cam,st.cam==='glide',x,origin,v.software);
+  }
+}
+function resize(){
+  const dpr=devicePixelRatio||1,bw=Math.round(stage.clientWidth*dpr),bh=Math.round(stage.clientHeight*dpr);
+  if(!bw||!bh)return;
+  const wide=isWide();
+  const key=JSON.stringify([bw,bh,dpr,wide,monitors,mode,cpu&&st.hd,cpu&&st.scene]);
+  if(key===layoutKey)return;
+  layoutKey=key;
+  // Equal-height physical displays share one 360-row landscape. Each monitor
+  // draws its own slice at native resolution, regardless of its pixel density.
+  const row=monitors.map((m,index)=>({...m,index,cols:Math.round(H*m.width/m.height)})).sort((a,b)=>a.x-b.x);
+  const cols=row.reduce((sum,m)=>sum+m.cols,0);
+  const split=wide&&row.length>1&&cols>=640&&cols<=2560&&row.every((m,i)=>!i||m.x>=row[i-1].x+row[i-1].width);
+  const sc=Math.max(1,Math.ceil(Math.max(bw/(wide?2560:640),bh/H)-.001));
+  const width=split?cols:wide?Math.max(640,Math.ceil(bw/sc)):640;
+  const wasPair=pair;
+  pair=split&&row.length===2;
+  $('alignment').hidden=!pair;
+  if(!pair)showGuides(false);
+  if(width!==W||pair!==wasPair){W=width;rebuild()}
+  let start=0;
+  const multiple=row.length>1&&(mode==='duplicate'||mode==='separate');
+  const screens=split?row:multiple?(mode==='duplicate'?row:row.slice(0,1)):[{x:0,y:0,width:bw,height:bh,cols:W}];
+  positionOther(multiple&&mode==='separate'?row[1]:null);
+  const old=views;
+  for(const v of old)if(v.software){v.software.front.canvas.remove();v.software.water.remove()}
+  views=screens.map((m,i)=>{
+    const canvas=old[i]?.canvas||(i?stage.appendChild(document.createElement('canvas')):cvs);
+    const scaled=split||multiple;
+    const scale=scaled?Math.ceil(m.height/H):sc;
+    // Extra columns let water ripples sample across the join. The browser
+    // clips these columns away after rendering the reflection.
+    const left=split&&i?16:0,right=split&&i+1<screens.length?16:0;
+    const span=(multiple?640:m.cols)+left+right,x=start-left;
+    if(split)start+=m.cols;
+    const layers=cpu&&st.hd&&st.scene==='moonveil'&&scale>1;
+    const res=cpu&&(!st.hd||layers)?1:scale;
+    if(canvas.width!==span*res)canvas.width=span*res;
+    if(canvas.height!==H*res)canvas.height=H*res;
+    const ctx=canvas.getContext('2d',{alpha:false});
+    let software=null;
+    const unit=scaled?m.width/(multiple?640:m.cols):scale,h=scaled?m.height:H*scale;
+    const px=n=>n/dpr+'px';
+    Object.assign(canvas.style,{
+      left:px(scaled?m.x-left*unit:Math.round((bw-W*scale)/2)),
+      top:px(scaled?m.y:Math.round((bh-h)/2)),
+      width:px(span*unit),height:px(h),
+      clipPath:split?'inset(0 '+px(right*unit)+' 0 '+px(left*unit)+')':'none'
+    });
+    if(layers){
+      // Keep land and snow on their original pixel grid. Only water needs
+      // a native-resolution surface, bounded by the lake and the screen.
+      const water=document.createElement('canvas'),foreground=document.createElement('canvas');
+      foreground.width=span;foreground.height=H;
+      for(const layer of [water,foreground]){
+        layer.style.cssText=canvas.style.cssText;layer.style.pointerEvents='none';
+      }
+      canvas.after(water,foreground);
+      software={water,front:foreground.getContext('2d'),res:scale,h,top:parseFloat(canvas.style.top)};
+    }
+    const clip=split?px(right*unit)+' 0 '+px(left*unit):null;
+    return {canvas,ctx,software,sc:res,start:x,left,span,m,index:m.index,h,top:parseFloat(canvas.style.top),clip};
+  });
+  for(const v of old.slice(views.length))v.canvas.remove();
+  alignViews();
+}
 new ResizeObserver(resize).observe(stage);
 
-// build: geometry once, the two light keys in use first, then the rest one by one
-let building=0;
-function rebuild(){const id=++building;$('load').hidden=false;$('load').textContent='Drawing the scene…';
-  setTimeout(()=>{if(id!==building)return;F.setup({scene:st.scene,seed:st.seed,opt:st.opt,pal:PAL[st.pal]});const p=F.pairAt(((st.hour%24)+24)%24);F.makeKey(p.a);if(p.b!==p.a)F.makeKey(p.b);ui();step(id)},30)}
-function step(id){if(id!==building)return;const m=F.missingKeys(),total=Object.keys(F.KDEF).length;
-  if(!m.length){$('load').hidden=true;return}$('load').textContent=`Preparing the light, ${total-m.length} of ${total}`;
-  const p=F.pairAt(((st.hour%24)+24)%24),next=m.includes(p.a)?p.a:m.includes(p.b)?p.b:m[0];setTimeout(()=>{if(id!==building)return;F.makeKey(next);step(id)},16)}
+// Keep the current pair and precompute one successor between frames. This
+// also handles a scrub, midnight, or a clock jump after a long suspension.
+const KN=Object.keys(F.KDEF);
+let pendingBuild=0,preload=0,currentKey='';
+function tendKeys(){
+  const p=F.pairAt(st.hour);
+  if(p.a===currentKey)return;
+  currentKey=p.a;
+  clearTimeout(preload);
+  const next=KN[(KN.indexOf(p.b)+1)%KN.length],missing=F.missingKeys();
+  for(const n of KN)if(n!==p.a&&n!==p.b&&n!==next)F.dropKey(n);
+  for(const n of [p.a,p.b])if(missing.includes(n))F.makeKey(n);
+  if(missing.includes(next))preload=setTimeout(()=>{if(!held)F.makeKey(next)},100);
+}
+function rebuild(){
+  clearTimeout(pendingBuild);clearTimeout(preload);
+  $('load').hidden=false;$('load').textContent='Drawing the scene...';
+  pendingBuild=setTimeout(()=>{
+    pendingBuild=0;currentKey='';
+    resize();
+    if(pendingBuild)return;
+    F.setup({scene:st.scene,seed:st.seed,opt:st.opt,pal:PAL[st.pal],width:W,alignment:pair});
+    $('load').hidden=true;ui();if(held)frame(performance.now())
+  },30)
+}
 
-let last=performance.now(),hashT=0;
-function loop(now){requestAnimationFrame(loop);try{frame(now)}catch(e){console.error(e)}}
-function frame(now){const dt=Math.min(.1,(now-last)/1000);last=now;let dtH=0;
+let last=performance.now(),hashT=0,due=0,held=false,raf=0,wakeFrame=0;
+function schedule(){
+  // Avoid polling every monitor refresh at the obscured rate.
+  const wait=FPS && FPS<=30 ? due-performance.now()-12 : 0;
+  if(wait>5)wakeFrame=setTimeout(()=>{raf=requestAnimationFrame(loop)},wait);
+  else raf=requestAnimationFrame(loop)
+}
+function loop(now){
+  if(held)return;
+  const iv=FPS?1000/FPS:0;
+  if(!FPS||now>=due-Math.min(4,iv*.3)){
+    due=due && now-due<iv ? due+iv : now+iv;
+    try{frame(now)}catch(e){console.error(e)}
+  }
+  schedule()
+}
+function restartLoop(){
+  clearTimeout(wakeFrame);cancelAnimationFrame(raf);due=0;
+  if(!held)raf=requestAnimationFrame(loop)
+}
+function hold(on){
+  if(held===!!on)return;
+  held=!!on;clock?.pause(held);syncOther();
+  if(!held){last=performance.now();currentKey='';real=null}
+  restartLoop()
+}
+function frame(now){if(pendingBuild)return;const dt=Math.max(0,Math.min(FPS?Math.max(.1,1.5/FPS):.1,(now-last)/1000));last=now;let dtH=0;
   if(st.mode==='real'){if(!real||now-realAt>1000){real=F.sunNow();realAt=now}const h=F.realToNominal(real);dtH=dt/3600;st.hour=h}
   else if(st.mode==='cycle'&&!st.paused){dtH=dt*24/(+st.len*60);st.hour=(st.hour+dtH)%24}
   else dtH=dt/20;
-  F.E.hour=st.hour;F.stepWeather(st.weather,dt,dtH);F.update(dt,st.cam);F.render(ctx,sc,st.cam,st.cam==='glide');
-  if(!panel.hidden||now-hashT>2000){hashT=now;
+  tendKeys();F.E.hour=st.hour;F.stepWeather(st.weather,dt,dtH,st.opt);F.update(dt,st.cam);drawViews();
+  reportSnow();
+  if(!hashT||now-hashT>(panel.hidden?2000:100)){hashT=now;
     $('hour').value=Math.round(st.hour*60)%1440;
     if(st.mode==='real'&&real)$('clk').textContent=fmt(real.now),$('sub').textContent=`${F.PLACE.name} time. Sunrise ${fmt(real.rise)}, sunset ${fmt(real.set)}. ${F.keyName()}.`;
     else $('clk').textContent=fmt(st.hour),$('sub').textContent=F.keyName()+(st.mode==='cycle'?`. A full day every ${OPTS.len.find(o=>o[0]===st.len)[1].replace(' day','')}.`:'.');
-    const a=F.WAUTO;$('wnote').textContent=st.weather==='auto'&&a.seg?`Now ${F.WX[a.seg.k].n.toLowerCase()}, for about ${Math.max(1,Math.round(a.left))} more hours of scene time.`:'';
+    const a=F.WAUTO,events=F.G.weather;
+    if(st.weather==='auto'&&a.seg){
+      const rate=st.mode==='real'?1/90:st.mode==='cycle'&&!st.paused?24/(+st.len*60):1/20;
+      const seconds=Math.ceil(a.left/rate),time=seconds>=60?Math.ceil(seconds/60)+' min':Math.max(1,seconds)+' s';
+      const next=events[a.seg.next]?.n;
+      $('wnote').textContent=events[a.seg.k].n+(next?' · '+next+' in about '+time:' · About '+time+' left');
+    }
     saveHash()}}
 
 // 4K: the current frame at exactly 6x
 const dlP=window.claude?.use?window.claude.use('downloads'):Promise.resolve(null);
 $('save').addEventListener('click',async()=>{const c=document.createElement('canvas');c.width=W*6;c.height=H*6;F.render(c.getContext('2d'),6,st.cam,true);
-  const blob=await new Promise(r=>c.toBlob(r,'image/png')),fn=`${toHash()}-3840x2160.png`,dl=window.claude?.use?await dlP:null;
+  const blob=await new Promise(r=>c.toBlob(r,'image/png')),fn=`${toHash()}-${c.width}x${c.height}.png`,dl=window.claude?.use?await dlP:null;
   if(dl){try{await dl.save({filename:fn,data:blob});$('note').textContent='Saved '+fn}catch(e){$('note').textContent=e&&e.code==='declined'?'Save cancelled.':'Saving is not available in this view.'}return}
-  const a=document.createElement('a');a.href=URL.createObjectURL(blob);a.download=fn;document.body.append(a);a.click();a.remove();$('note').textContent='Saved '+fn});
+  const a=document.createElement('a');a.href=URL.createObjectURL(blob);a.download=fn;document.body.append(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(a.href),1000);$('note').textContent='Saved '+fn});
 
-window.scenePage={st,rebuild};
+window.scenePage={st,rebuild,hold};
+// the Wallpaper group: settings that belong to the desktop host, sent to it and shown as it reports them back
+function wpCfg(c){$('wpgrp').style.display='';
+  $('wpfps').innerHTML=[15,30,60,120,144].map(f=>`<button class="o" type="button" data-f="${f}" aria-pressed="${f===c.fps}">${f} fps</button>`).join('');
+  $('wpint').setAttribute('aria-pressed',String(!!c.interactive));$('wpcov').setAttribute('aria-pressed',String(!!c.cover));$('wpauto').setAttribute('aria-pressed',String(!!c.autostart));
+  $('renderer').value=c.cpu?'cpu':'auto';
+  $('snowMode').value=snowMode=c.snow||'off';
+  $('clockGroup').hidden=false;
+  $('wpnote').textContent=`Press ${c.hotkey} or Esc to put the scene back behind your icons. Changes are kept.`}
+if(HOST){const set=(k,v)=>HOST.postMessage({t:'set',k,v});
+  $('renderer').onchange=e=>set('cpu',e.target.value==='cpu');
+  $('snowMode').onchange=e=>{snowMode=e.target.value;lastSnow='';syncOther();set('snow',snowMode)};
+  $('wpfps').addEventListener('click',e=>{const b=e.target.closest('button');if(b)set('fps',+b.dataset.f)});
+  $('wpint').addEventListener('click',e=>set('interactive',e.currentTarget.getAttribute('aria-pressed')!=='true'));
+  $('wpcov').addEventListener('click',e=>set('cover',e.currentTarget.getAttribute('aria-pressed')!=='true'));
+  $('wpauto').addEventListener('click',e=>set('autostart',e.currentTarget.getAttribute('aria-pressed')!=='true'))}
+if(WP){const host=HOST;
+  function touch(t,cx,cy){
+    if(held||controls)return;
+    if(companion){
+      const r=companion.getBoundingClientRect();
+      if(cx>=r.left&&cx<r.right&&cy>=r.top&&cy<r.bottom){
+        companion.contentWindow.postMessage({t,x:cx-r.left,y:cy-r.top},'*');return;
+      }
+    }
+    const dpr=devicePixelRatio||1;
+    for(const {canvas,x,y,span,m,extra} of views){
+      if(cx*dpr<m.x||cy*dpr<m.y||cx*dpr>=m.x+m.width||cy*dpr>=m.y+m.height)continue;
+      const r=canvas.getBoundingClientRect();
+      const ax=x+(cx-r.left)/r.width*span,ay=y-extra+(cy-r.top)/r.height*(H+extra);
+      if(t==='down')F.flurry(ax,ay);else F.stir(ax,ay);
+      return;
+    }
+  }
+  // the desktop host sends {t:'move'|'down',x,y} with x and y from 0 to 1 across the screen, {t:'pause',on}, {t:'fps',v} and {t:'scene',hash}
+  if(host)host.addEventListener('message',e=>{const m=e.data||{};if(m.t==='move'||m.t==='down')touch(m.t,m.x*innerWidth,m.y*innerHeight);
+    else if(m.t==='layout'){
+      monitors=m.monitors||[];visible=null;
+      mode=m.mode||'span';other=F.SCENES[m.other]?m.other:'glasswater';
+      target=m.target||0;displayCount=m.count||monitors.length;
+      snowMode=m.snow||'off';lastSnow='';
+      $('screenTarget').replaceChildren();
+      for(let i=0;i<displayCount;i++)$('screenTarget').add(new Option(displayCount===2?(i?'Right monitor':'Left monitor'):'Display '+(i+1),i));
+      $('screenTarget').value=target;
+      clock.layout(monitors,m.clock);displayUI();resize();syncOther();
+      if(m.alignment)setAlignment(m.alignment);
+      const px=n=>n/devicePixelRatio+16+'px';
+      // Dock on the outside edge to keep the seam visible for calibration.
+      const dockLeft=monitors.length===2&&m.right>0;
+      panel.style.left=tog.style.left=dockLeft?'16px':'auto';
+      panel.style.right=tog.style.right=dockLeft?'auto':px(m.right);
+      panel.style.top=px(m.top);tog.style.bottom=px(m.bottom);
+      panel.style.bottom=px(m.bottom+60);
+    }
+    else if(m.t==='visible'){visible=m.displays;syncOther()}
+    else if(m.t==='panel'){controls=!!m.on;syncOther();document.body.classList.toggle('controls',controls);if(m.cfg)wpCfg(m.cfg);setPanel(controls);if(controls){wake();$('hour').focus()}}
+    else if(m.t==='cfg')wpCfg(m.cfg);
+    else if(m.t==='pause')hold(m.on);else if(m.t==='fps'){FPS=Math.max(1,+m.v||0);restartLoop();syncOther()}else if(m.t==='scene'&&m.hash)selectScene(m.hash)});
+  if(satellite||host)addEventListener('message',e=>{
+    const m=e.data||{};
+    if(companion&&e.source===companion.contentWindow&&m.t==='snowLevel'){otherSnow=m.a;reportSnow()}
+    if(!satellite||e.source!==parent)return;
+    if(m.t==='sync'){
+      const [pause,fps,paused,snow]=m.flags;
+      st.paused=paused;snowMode=snow;
+      if(m.hash)selectScene(m.hash);
+      if(fps!==FPS){FPS=fps;restartLoop()}
+      hold(pause);
+    }else if(m.t==='down'||m.t==='move')touch(m.t,m.x,m.y);
+  });
+  if(!host&&!satellite){addEventListener('pointermove',e=>touch('move',e.clientX,e.clientY));addEventListener('pointerdown',e=>touch('down',e.clientX,e.clientY))}}
 if(/[?&]open/.test(location.search))setPanel(true);
-resize();rebuild();requestAnimationFrame(loop);
+resize();rebuild();restartLoop();
 }
 </script>
 </body>

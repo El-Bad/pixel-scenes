@@ -1,15 +1,16 @@
 // Lighthouse Coast: a lighthouse and keeper's house on a headland over the sea; the beam turns after dark.
 PixelScenes.register({
   id:'lighthouse',name:'Lighthouse Coast',
-  option:{label:'Sea',values:{open:'Open sea',ice:'Sea ice'},def:'open'},
+  freezes: true,
+  option:{ events: { open: 'thaw', ice: 'freeze' }, label:'Sea',values:{open:'Open sea',ice:'Sea ice'},def:'open'},
   newSeed:'Draw a new coast',
   build(st,S){const {W,H,R,fbm,put,lit,cl,SNOW,ICE,GRAN,ROCK,WOOD}=S,lt=236;
     const back=S.backdrop({base:228,s1:31,s2:37,hmax:.22});
     // the sea, with drifting floes
     const l3=S.layer(.25,.04);for(let x=0;x<l3.w;x++)put(l3,x,lt,SNOW,lit(0,-1,.4));
-    const ice=st.opt==='ice',water=[];
+    const water=[];
     for(let y=lt+1;y<H;y++){const k=(y-lt)/(H-lt);for(let x=0;x<l3.w;x++){const f=fbm(x*.015/(1+k*2),y*.09,4);
-      if(f>(ice?.42:.66)){put(l3,x,y,f>(ice?.5:.69)?SNOW:ICE,f>(ice?.5:.69)?lit((fbm(x*.05,y*.2,2)-.5),-.9,.4):.7);continue}
+      if(f>.66){put(l3,x,y,f>.69?SNOW:ICE,f>.69?lit((fbm(x*.05,y*.2,2)-.5),-.9,.4):.7);continue}
       put(l3,x,y,S.WATER,.3);water.push(x,y,0)}}
     // the headland: cliffs falling to the sea on the left, a snowy top on the right
     const l4=S.layer(.55,0),gy=new Float32Array(l4.w),c0=Math.round(l4.w*.42),pl=262;

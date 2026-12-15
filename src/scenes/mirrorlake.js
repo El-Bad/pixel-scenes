@@ -3,13 +3,13 @@
 // big spruces framing the view. Only the water and the weather move.
 PixelScenes.register({
   id: 'mirrorlake', name: 'Mirror Lake', category: 'Quiet places',
-  option: { label: 'Lake', values: { open: 'Open water', frozen: 'Frozen over' }, def: 'open' },
+  freezes: true,
+  option: { events: { open: 'thaw', frozen: 'freeze' }, label: 'Lake', values: { open: 'Open water', frozen: 'Frozen over' }, def: 'open' },
   newSeed: 'Draw a new lake',
   build(st, S) {
     const { W, H, R, vn, fbm, cl } = S;
     const { sin, round, floor, abs, max, min, PI } = Math;
     const { span, dot, box, at, range, fir, spruce, boulder, birch, mirror, rand } = S.ink, colors = S.ink.colors();
-    const open = st.opt !== 'frozen';
     const far = S.indexedLayer(.03), shore = S.indexedLayer(.08), ice = S.indexedLayer(.2);
     const banks = S.indexedLayer(.5), front = S.indexedLayer(.95);
     const lakeY = 203, sx = rand(-16, 16);
@@ -33,7 +33,7 @@ PixelScenes.register({
 
     // ---------- the ice, with a lead of open water ----------
     const cx = 330 + sx, cy = 268;
-    const inLead = (x, y) => open && ((x - cx) / (172 + 18 * vn(y / 9, 1))) ** 2 + ((y - cy) / 52) ** 2 < 1 - .22 * (fbm(x / 20, y / 7, 2) - .5);
+    const inLead = (x, y) => ((x - cx) / (172 + 18 * vn(y / 9, 1))) ** 2 + ((y - cy) / 52) ** 2 < 1 - .22 * (fbm(x / 20, y / 7, 2) - .5);
     for (let y = lakeY; y < H; y++) for (let x = 0; x < ice.w; x++) {
       if (inLead(x, y)) continue;
       const v = fbm(x / 90, y / 4, 3), drift = fbm(x / 44, y / 7 + 20, 3);
@@ -103,7 +103,8 @@ PixelScenes.register({
       layers: [far, shore, ice, banks, front].map((L, i) => ({ L, f: L.f, fog: [1, .8, .5, .22, .05][i] })),
       horizon: 150,
       art: { colors, sky, paint() {} },
-      reflection: open ? { layer: 1, y0: lakeY, draw: mirror({ axis: lakeY - 1, y0: lakeY, y1: H }) } : undefined,
+      ice: [{ layer: 2, y0: lakeY, wet: m => !m, ramp: [42, 43, 44, 8, 9] }],
+      reflection: { layer: 1, y0: lakeY, draw: mirror({ axis: lakeY - 1, y0: lakeY, y1: H }) },
     };
   },
 });

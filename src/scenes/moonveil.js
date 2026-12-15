@@ -3,15 +3,22 @@
 PixelScenes.register({
   id: 'moonveil', name: 'Moonveil Falls', category: 'Quiet places',
   option: { label: 'Night sky', values: { aurora: 'Northern lights', stars: 'Starlight' }, def: 'aurora' },
+  freezes: true, panorama: true, lake: 202,
   weather: { dust: { n: 'Diamond dust', cov: .2, wind: 2, haze: 0, mist: .14, snow: 0, dust: 1 } },
   newSeed: 'Draw a new valley',
   build(st, S) {
     const { W, H, R, vn, fbm, cl, mixc, hx, snap } = S;
     const { sin, cos, round, floor, abs, max, min, sqrt, PI } = Math;
     const rand = (a, b) => a + floor(R() * (b - a + 1));
-    const lake = 202, falls = 209 + rand(-15, 15), lodge = 442 + rand(-13, 13);
+    // Open out the valley between the two landmarks on a wide desktop.
+    // Trees and buildings keep their original scale. Only the distances grow.
+    const { top: headroom, side, artWidth } = st;
+    const extra = W - 640, east = n => n + extra, density = artWidth / 640;
+    const lake = this.lake, falls = 209 + round(extra * .08) + rand(-15, 15);
+    const lodge = 442 + round(extra * .73) + rand(-13, 13);
+    const valley = (x, center) => max(0, center - x, x - center - extra);
     const peaks = S.indexedLayer(.04), woods = S.indexedLayer(.09), shore = S.indexedLayer(.2);
-    const islands = S.indexedLayer(.48), frame = S.indexedLayer(.94);
+    const islands = S.indexedLayer(.48), frame = S.indexedLayer(.94, headroom);
     const lights = [];
 
     // Parallel ramps: deepest shadow to snow, distant crags to alpenglow,
@@ -44,7 +51,9 @@ PixelScenes.register({
 
     // Integer spans keep the edges crisp even on a 3x canvas.
     function span(l, x, end, y, ink) {
-      if (y < 0 || y >= H || end < 0 || x >= l.w) return;
+      if (l.left) { x += l.left; end += l.left; }
+      if (y < -l.top || y >= H + (l.bottom || 0) || end < 0 || x >= l.w) return;
+      y += l.top;
       l.mat.fill(ink, y * l.w + max(0, round(x)), y * l.w + min(l.w, round(end) + 1));
     }
     function box(l, x, y, w, h, ink) {
@@ -80,8 +89,14 @@ PixelScenes.register({
     }
     for (let x = 0; x < peaks.w + 80; x += rand(64, 100)) mountain(x, rand(89, 121), 100, 95, true);
     mountain(151, 60, 175, 123, false);
-    mountain(388 + rand(-18, 18), 105, 102, 97, false);
-    mountain(495, 74, 133, 140, false);
+    mountain(east(388) + rand(-18, 18), 105, 102, 97, false);
+    mountain(east(495), 74, 133, 140, false);
+    if (extra >= 200) {
+      for (let x = 403; x < east(315); x += rand(109, 158))
+        mountain(x, rand(74, 112), 118, 133, false);
+      mountain(335 + round(extra * .57), 51, 151, 144, false);
+      mountain(318 + round(extra * .47), 77, 140, 101, false);
+    }
     mountain(288 + rand(-12, 12), 70, 116, 103, false);
 
     function fir(l, x, y, h, shade, snow) {
@@ -109,7 +124,7 @@ PixelScenes.register({
       }
     }
     for (let k = 0; k < 3; k++) {
-      const level = x => round(157 + k * 18 - abs(x - 335) * .21 + (fbm(x / 74, k + 7) - .5) * 32);
+      const level = x => round(157 + k * 18 - valley(x, 335) * .21 + (fbm(x / 74, k + 7) - .5) * 32);
       const shade = [9, 5, 4][k];
       for (let x = 0; x < woods.w; x++) {
         const y = level(x);
@@ -139,7 +154,7 @@ PixelScenes.register({
       }
     }
     for (let x = 0; x < shore.w; x++) {
-      const top = round(196 - abs(x - 336) * .075 + (fbm(x / 45, 9) - .5) * 12);
+      const top = round(196 - valley(x, 336) * .075 + (fbm(x / 45, 9) - .5) * 12);
       box(shore, x, top, 1, lake - top, 3);
       if (R() < .4) fir(shore, x, top + 1, rand(6, 25), 3, 0);
       box(shore, x, top + 1, 1, 3, 6);
@@ -196,7 +211,7 @@ PixelScenes.register({
     const flow = stream.filter(p => shore.mat[p.y * shore.w + p.x] === p.ink);
 
     for (let x = lodge - 54; x < shore.w; x += rand(4, 11)) {
-      const h = rand(22, 42) + round(max(0, x - lodge) * .37);
+      const h = rand(22, 42) + round(max(0, x - lodge) * .37 / (1 + extra / 740));
       fir(shore, x, 188, h, 2, 5);
     }
     for (let x = lodge - 79; x < shore.w; x++) {
@@ -259,12 +274,12 @@ PixelScenes.register({
     function bank(l, start, end, y, slope) {
       for (let x = start; x < end; x++) {
         const top = round(y + (x - start) * slope + 11 * fbm(x / 50, y));
-        box(l, x, top, 1, H - top, 3);
+        box(l, x, top, 1, H + (l.bottom || 0) - top, 3);
         box(l, x, top, 1, round(9 + 12 * vn(x / 31, y)), 5);
         box(l, x, top, 1, round(2 + 6 * vn(x / 15, y)), 7);
       }
     }
-    for (const [x, y, w] of [[58,234,101],[620,248,92],[159,264,20],[519,289,18],[190,320,19]]) {
+    for (const [x, y, w] of [[58,234,101],[east(620),248,92],[159,264,20],[east(519),289,18],[190,320,19]]) {
       oval(islands, x, y, w, 5, 2);
       oval(islands, x, y - 3, w - 1, 4, 5);
       oval(islands, x, y - 5, w - 6, 3, 7);
@@ -273,21 +288,38 @@ PixelScenes.register({
         rock(islands, x + rand(-w + 4, w - 19), y - h, rand(10, 20), h, 1, 4);
       }
     }
-    for (const [x, y, h] of [[35,227,221],[88,228,171],[107,229,95],[138,230,55],[557,242,81],[586,242,145],[629,240,186]]) {
+    for (const [x, y, h] of [[35,227,221],[88,228,171],[107,229,95],[138,230,55],[east(557),242,81],[east(586),242,145],[east(629),240,186]]) {
       fir(islands, x, y, h, 1, 5);
     }
+    // A low wooded bar between the waterfall and the cabin catches the
+    // snow. Leave open water on either side for both reflected silhouettes.
+    if (extra >= 240) {
+      const bar = round(335 + extra * .4);
+      oval(islands, bar, 225, 78, 5, 2);
+      oval(islands, bar, 223, 77, 4, 6);
+      for (let i = -62; i < 60; i += rand(4, 9)) {
+        const h = round((1 - abs(i) / 70) * (36 + 14 * cos(i / 8)));
+        fir(islands, bar + i, 222, rand(7, h + 10), 2, 5);
+      }
+      for (const [dx, h] of [[-22, 48], [-13, 64], [0, 35], [31, 31]]) fir(islands, bar + dx, 223, h, 1, 5);
+      for (let i = -54; i < 60; i += rand(10, 19)) rock(islands, bar + i, 218, rand(9, 23), 7, 1, 3);
+      for (const [dx, y, r] of [[-92,239,12],[49,263,20],[77,259,8]]) {
+        oval(islands, bar + dx, y, r, 3, 2);
+        oval(islands, bar + dx, y - 2, r - 2, 2, 7);
+      }
+    }
     bank(frame, 0, 300, 274, .38);
-    bank(frame, 376, frame.w, 368, -.33);
-    for (const [x, y, h] of [[15,327,382],[52,317,255],[608,315,124],[665,311,353],[701,333,247]]) {
+    bank(frame, east(376), frame.w, 368, -.33);
+    for (const [x, y, h] of [[15,327,382],[52,317,255],[east(608),315,124],[east(665),311,353],[east(701),333,247]]) {
       fir(frame, x, y, h, 1, 5);
     }
     for (let j = 0; j < 42; j++) {
-      const x = rand(0, frame.w - 1);
+      const x = rand(0, frame.w - extra - 1);
       if (abs(x - 330) < 170) continue;
       const y = round(x < 330 ? 290 + x * .38 : 384 - (x - 376) * .33);
-      rock(frame, x, y - rand(0, 17), rand(12, 42), 36, 1, 7);
+      rock(frame, x < 330 ? x : east(x), y - rand(0, 17), rand(12, 42), 36, 1, 7);
     }
-    for (const [x, y] of [[99,326],[160,350],[533,340],[594,319]]) {
+    for (const [x, y] of [[99,326],[160,350],[east(533),340],[east(594),319]]) {
       for (let j = 0; j < 10; j++) {
         const h = rand(8, 31), lean = R() * 1.6 - .8;
         for (let i = 0; i < h; i++) {
@@ -300,8 +332,63 @@ PixelScenes.register({
       oval(frame, x, y + 1, 17, 3, 5);
     }
 
+    // Extend both shores only after painting the original valley.
+    // Reusing the same seed keeps every landmark fixed during calibration.
+    if (artWidth > W) {
+      const edge = shore.w, end = frame.w;
+      for (const l of [shore, frame]) {
+        l.left = side;
+        l.bottom = l === frame ? headroom : 0;
+        const w = l.w + 2 * side, mat = new Uint8Array(w * (H + l.top + l.bottom));
+        for (let y = 0; y < H + l.top; y++)
+          mat.set(l.mat.subarray(y * l.w, (y + 1) * l.w), y * w + side);
+        l.w = w; l.mat = mat;
+      }
+      for (let x = -side; x < 0; x++) {
+        const y = rim(x);
+        box(shore, x, y, 1, lake - y, 2);
+        box(shore, x, y, 1, 5, 7);
+      }
+      for (let x = -side; x < 0; x += rand(14, 28)) {
+        const y = rim(x);
+        fir(shore, x, y + 2, rand(20, 56), 2, 5);
+        rock(shore, x, y, 28, lake - y, 2, 6);
+      }
+      for (let x = edge; x < shore.w - side; x++) {
+        box(shore, x, 184, 1, lake - 184, 2);
+        box(shore, x, 184, 1, 4, 6);
+      }
+      for (let x = edge + 8; x < shore.w - side + 24; x += rand(6, 12))
+        fir(shore, x, 184, rand(75, 148), 2, 5);
+      // Continue the snow banks below the nominal crop for lower screens.
+      for (let x = 0; x < end; x++) {
+        const shade = frame.mat[(H + headroom - 1) * frame.w + x + side];
+        if (shade) box(frame, x, H, 1, headroom, 3);
+      }
+      bank(frame, -side, 0, 274 - .38 * side, .38);
+      // Continue the same slopes where the 360-row art was cropped.
+      bank(frame, 232, 400, 274 + 232 * .38, .38);
+      bank(frame, east(236), east(405), 368 + 140 * .33, -.33);
+      bank(frame, end, frame.w - side, 368 - (end - east(376)) * .33, -.33);
+      for (let x = -side; x < -24; x += rand(24, 41))
+        fir(frame, x, 289 + round(x * .32), rand(147, 301), 1, 5);
+      for (let x = -side; x < W + side + 70; x++) {
+        const top = H + 3 + round(39 * cl(min(x, W - x) / 300) + 6 * vn(x / 60, 27));
+        box(frame, x, top, 1, headroom, 4);
+        box(frame, x, top, 1, round(12 + 26 * vn(x / 60, 11)), 5);
+        box(frame, x, top, 1, round(3 + 9 * vn(x / 26, 8)), 7);
+      }
+      for (let x = -side; x < W + side; x += rand(35, 98)) {
+        const y = H + round(44 * cl(min(x, W - x) / 300)) + rand(3, 19);
+        rock(frame, x, y - rand(3, 19), rand(12, 48), rand(14, 37), 1, 6);
+      }
+      for (let x = end + 16; x < frame.w - side + 28; x += rand(26, 44))
+        fir(frame, x, 288 - round((x - end) * .3), rand(132, 286), 1, 5);
+    }
+
     const curtain = document.createElement('canvas');
-    curtain.width = W; curtain.height = 140;
+    const veilTop = min(85, headroom);
+    curtain.width = artWidth; curtain.height = 89 + veilTop;
     const aurora = curtain.getContext('2d');
     const veil = aurora.createLinearGradient(0, 0, 0, 85);
     veil.addColorStop(0, '#9466ff00');
@@ -309,7 +396,48 @@ PixelScenes.register({
     veil.addColorStop(.72, '#1fdcc680');
     veil.addColorStop(.94, '#76ffcbdd');
     veil.addColorStop(1, '#34fbd600');
-    let moon;
+    // The curtain has two folds of one-pixel columns. As canvas calls that is the costliest thing in the scene,
+    // so the columns are composited here into pixels and drawn in one call. veilC holds the gradient, premultiplied.
+    const veilC = (() => {
+      const c = document.createElement('canvas'); c.width = 1; c.height = 85;
+      const g = c.getContext('2d', { willReadFrequently: true });
+      g.fillStyle = veil; g.fillRect(0, 0, 1, 85);
+      const d = g.getImageData(0, 0, 1, 85).data, out = new Float32Array(85 * 4);
+      for (let i = 0; i < 85; i++) {
+        const a = d[i * 4 + 3] / 255;
+        out[i * 4] = d[i * 4] * a; out[i * 4 + 1] = d[i * 4 + 1] * a; out[i * 4 + 2] = d[i * 4 + 2] * a; out[i * 4 + 3] = a;
+      }
+      return out;
+    })();
+    // The second fold is always above the first. Blend only the overlap,
+    // straight into the upload buffer, without a second floating-point image.
+    const curtainIm = aurora.createImageData(artWidth, curtain.height);
+    function weave(t, margin) {
+      const D = curtainIm.data;
+      D.fill(0);
+      for (let x = -side; x < artWidth - side; x++) {
+        const fold = x + 28 * sin(x / 58 + t * .083) + 9 * sin(x / 24 - t * .13);
+        const mid = 56 + 22 * sin(fold / 88 + t * .048), phase = fold / 27 - t * .09;
+        const end = round(mid + 11 * sin(phase)), second = round(mid + 11 * sin(phase + .9) - 23);
+        const ray = .34 + .5 * vn(x * .065 - t * .2, 3) + .16 * vn(x * .42, t * .3);
+        const gain = ray * (.65 + .33 * cos(x / 48 + t * .11));
+        for (let y = max(-margin, second - 85); y < end; y++) {
+          const a = (y + 85 - end) * 4, b = (y + 85 - second) * 4;
+          const upper = y < second ? gain * .56 : 0;
+          const a2 = upper ? veilC[b + 3] * upper : 0;
+          // The lower fold can start a few rows below the top of the sky.
+          const alpha = a < 0 ? a2 : Math.fround(a2 + Math.fround(veilC[a + 3] * gain) * (1 - a2));
+          if (!alpha) continue;
+          const o = ((y + veilTop) * artWidth + x + side) * 4;
+          for (let k = 0; k < 3; k++)
+            D[o + k] = Math.fround((a < 0 ? 0 : Math.fround(veilC[a + k] * gain) * (1 - a2)) +
+              (upper ? veilC[b + k] * upper : 0)) / alpha;
+          D[o + 3] = alpha * 255;
+        }
+      }
+      aurora.putImageData(curtainIm, 0, 0);
+    }
+    let moon, curtainTime, curtainMargin;
     function sky(ctx, sc, E, bodies) {
       moon = bodies.find(b => !b.sun);
       const t = E.time, clear = cl((.84 - E.wv.cov) * 1.8);
@@ -317,22 +445,12 @@ PixelScenes.register({
       ctx.save();
       ctx.scale(sc, sc);
       if (st.opt === 'aurora' && dark * clear > .01) {
-        aurora.globalAlpha = 1;
-        aurora.clearRect(0, 0, W, 140);
-        aurora.fillStyle = veil;
-        for (let k = 0; k < 2; k++) {
-          for (let x = 0; x < W; x++) {
-            const fold = x + 28 * sin(x / 58 + t * .083) + 9 * sin(x / 24 - t * .13);
-            const y = 56 + 22 * sin(fold / 88 + t * .048) + 11 * sin(fold / 27 - t * .09 + k * .9) - k * 23;
-            const ray = .34 + .5 * vn(x * .065 - t * .2, 3) + .16 * vn(x * .42, t * .3);
-            aurora.globalAlpha = ray * (.65 + .33 * cos(x / 48 + t * .11)) * (k ? .56 : 1);
-            aurora.setTransform(1, 0, 0, 1, x, round(y) - 85);
-            aurora.fillRect(0, 0, 1, 85);
-          }
+        const margin = min(veilTop, E.skyMargin || 0);
+        if (curtainTime !== t || curtainMargin !== margin) {
+          weave(t, margin); curtainTime = t; curtainMargin = margin;
         }
-        aurora.resetTransform();
         ctx.globalAlpha = dark * clear;
-        ctx.drawImage(curtain, 0, 0);
+        ctx.drawImage(curtain, -side, -veilTop);
       }
       for (const b of bodies) {
         const glow = ctx.createRadialGradient(b.x, b.y, 5, b.x, b.y, 58);
@@ -347,15 +465,30 @@ PixelScenes.register({
 
     // Thin spindrift crosses the valley in planes. Most of the turbulence
     // stays close to the plunge pool, even when the valley is still.
+    // Each puff is a stack of rows. The same shapes come back again and again, so each one is drawn once
+    // as a small sprite and stamped with one call (the rows never overlap, so the alpha comes out the same).
+    const puffs = new Map(), rows = [];
     function puff(g, x, y, w, h, alpha) {
-      g.globalAlpha = alpha;
+      let key = g.fillStyle + h, wide = 0;
       for (let i = -h; i <= h; i++) {
         const r = round(w * sqrt(1 - (i / (h + .1)) ** 2));
-        g.fillRect(round(x) - r, round(y) + i, 2 * r + 1, 1);
+        rows[i + h] = r; key += ',' + r; if (r > wide) wide = r;
       }
+      let s = puffs.get(key);
+      if (!s) {
+        if (puffs.size > 800) puffs.clear();
+        s = document.createElement('canvas'); s.width = 2 * wide + 1; s.height = 2 * h + 1;
+        const sg = s.getContext('2d');
+        sg.fillStyle = g.fillStyle;
+        for (let i = 0; i <= 2 * h; i++) sg.fillRect(wide - rows[i], i, 2 * rows[i] + 1, 1);
+        s.wide = wide; puffs.set(key, s);
+      }
+      g.globalAlpha = alpha;
+      g.drawImage(s, round(x) - s.wide, round(y) - h);
     }
-    const crystals = Array.from({ length: 110 }, () => ({
-      x: R() * frame.w, y: R() * H, speed: 3 + R() * 8, phase: R() * 2 * PI,
+    const drawFlow = S.ink.waterfall(flow, 18);
+    const crystals = Array.from({ length: round(110 * density) }, () => ({
+      x: R() * frame.w - side, y: R() * (H + headroom), speed: 3 + R() * 8, phase: R() * 2 * PI,
     }));
     function paint(g, sc, E, layer, pan, ink) {
       const t = E.time, { mist, wind, snow, dust } = E.wv;
@@ -363,11 +496,12 @@ PixelScenes.register({
       g.save();
       g.scale(sc, sc);
       g.translate(-pan, 0);
+      g.imageSmoothingEnabled = false;
       if (layer === 4) {
         g.fillStyle = ink[18];
         for (const p of crystals) {
           const x = round(p.x + sin(t * .46 + p.phase) * 6);
-          const y = round((p.y + p.speed * t) % H);
+          const y = round((p.y + p.speed * t) % (H + headroom)) - headroom;
           const flash = max(0, cos(t * .85 + p.phase)) ** 24;
           g.globalAlpha = dust * (.19 + flash * .81);
           g.fillRect(x, y, 1, 1);
@@ -381,17 +515,12 @@ PixelScenes.register({
         return;
       }
       if (layer === 2) {
-        for (const p of flow) {
-          const n = vn(p.column * .48, p.drop * 1.7 - t * 4.4);
-          if (n < .53) continue;
-          g.fillStyle = ink[min(18, p.ink + (n > .75 ? 2 : 1))];
-          g.fillRect(p.x, p.y, 1, 1);
-        }
+        if (E.wv.ice < 1) drawFlow(g, t, ink);
         g.fillStyle = ink[18];
-        for (let i = 0; i < 44; i++) {
+        for (let i = 0; i < 44 && E.wv.ice < 1; i++) {
           const u = (i * .37 + t * .52) % 1, side = i % 2 ? 1 : -1;
           puff(g, falls + 22 * sin(i * 15) + u * (side * 15 + wind * .24),
-            lake - u * (10 + 7 * cos(i)), 4 + u * 7, 2 + round(u * 4), .32 * (1 - u));
+            lake - u * (10 + 7 * cos(i)), 4 + u * 7, 2 + round(u * 4), .32 * (1 - u) * (1 - E.wv.ice));
         }
         for (let i = 0; i < 11; i++) {
           const u = (i * .27 + t * .083) % 1;
@@ -400,34 +529,45 @@ PixelScenes.register({
         }
       }
       g.fillStyle = ink[8];
-      for (let i = 0; i < 27; i++) {
-        const x = (i * 293 + t * (layer + 1) * 2 + (15 + wind * .54) * sin(i + t * .24)) % 940 - 140;
+      for (let i = 0; i < 27 * density; i++) {
+        const x = (i * 293 + t * (layer + 1) * 2 + (15 + wind * .54) * sin(i + t * .24)) % (artWidth + 300) - 140 - side;
         const y = 147 + layer * 24 + 12 * cos(i * 4 + t * .16);
         puff(g, x, y, 78 + 47 * sin(i), 2 + round(7 * mist + 2 * sin(i * 3)), .022 + mist * .14 + snow * .011);
       }
       g.restore();
     }
 
-    const water = document.createElement('canvas');
-    const ripples = Array.from({ length: 320 }, () => [rand(0, shore.w), rand(1, H - lake), R() * PI * 2, rand(1, 9)]);
-    function mirror(ctx, sc, E, pan) {
-      const t = E.time, wind = E.wv.wind / 55, h = (H - lake) * sc, w = W * sc;
-      if (water.width !== w) { water.width = w; water.height = h; }
+    const reflections = new WeakMap();
+    const ripples = Array.from({ length: round(320 * density) }, () => [rand(-side, shore.w - side), rand(1, H - lake), R() * PI * 2, rand(1, 9)]);
+    function mirror(ctx, sc, E, pan, viewX, viewY, software) {
+      // A separate buffer per visible display avoids resizing the water
+      // texture twice each frame when screens have different pixel densities.
+      let water = software ? software.water : reflections.get(ctx);
+      if (!water) { water = document.createElement('canvas'); reflections.set(ctx, water); }
+      const span = ctx.canvas.width / sc;
+      const res = software ? software.res : E.hdRefl ? sc : 1;
+      const depth = H - lake + min(50, max(0, ctx.canvas.height / sc - H));
+      const t = E.time, wind = E.wv.wind / 55, h = round(depth * res), w = span * res;
+      if (water.width !== w || water.height !== h) { water.width = w; water.height = h; }
       const g = water.getContext('2d');
       g.save();
       g.fillStyle = '#102742';
       g.fillRect(0, 0, w, h);
-      g.imageSmoothingEnabled = sc > 1;
+      g.imageSmoothingEnabled = res > 1;
       // Sample the live sky, falling water and lights. Superimpose long
       // swells and short capillary waves, foreshortened at the opposite bank.
       for (let r = 0; r < h; r++) {
-        const z = r / h, d = sqrt(z + .04), phase = 115 * d;
+        const z = r / ((H - lake) * res), d = sqrt(z + .04), phase = 115 * d;
         const swell = sin(phase - t * .94) + .6 * sin(phase * .53 - t * .67);
         const chop = sin(phase * 3.7 - t * 2.1 + swell) + .56 * sin(phase * 6.8 + t * 1.4);
         const amp = (z + .06) * (1 + 1.9 * wind);
         const dx = amp * (1.4 * swell + .74 * chop), dy = amp * (swell + 1.4 * chop);
-        const sy = lake * sc - (r + 1) * 1.17 + dy * sc;
-        g.drawImage(ctx.canvas, dx * sc, sy, w, 1.17, 0, r, w, 1);
+        const distance = (r + 1) * 1.17 / res;
+        // Foreshorten the last sky rows near the viewer, including the
+        // extra lake exposed by a vertically offset display.
+        const sample = distance < 176 ? distance : 176 + 24 * (1 - Math.exp((176 - distance) / 24));
+        const sy = (lake - viewY - sample + dy) * sc;
+        g.drawImage(ctx.canvas, dx * sc, max(0, sy), span * sc, 1.17 * sc / res, 0, r, w, 1);
       }
       const tint = g.createLinearGradient(0, 0, 0, h);
       tint.addColorStop(0, '#072c4526');
@@ -435,13 +575,13 @@ PixelScenes.register({
       tint.addColorStop(1, '#081c40aa');
       g.fillStyle = tint;
       g.fillRect(0, 0, w, h);
-      g.scale(sc, sc);
-      g.translate(-pan, 0);
+      g.scale(res, res);
+      g.translate(-pan - viewX, 0);
       g.fillStyle = '#b9faff';
       for (const [x, y, phase, size] of ripples) {
         const wave = sin(phase + t * .9);
         g.globalAlpha = .09 * (1 + wave) * (.6 + wind * .4);
-        g.fillRect(round(x + 5 * wave), y, size, 1 / sc);
+        g.fillRect(round(x + 5 * wave), y, size, 1 / res);
       }
       // Broken paths of light stay under their sources as the moon and camera move.
       if (moon) {
@@ -451,17 +591,17 @@ PixelScenes.register({
           const d = i / 80, wave = sin(phase + t * 1.3);
           const lamp = i % 2 === 0;
           const cx = lamp ? lodge + 5 : moon.x + pan;
-          const spread = (x / W - .5) * (22 + 48 * d);
+          const spread = ((x + side) / artWidth - .5) * (22 + 48 * d);
           g.fillStyle = lamp ? '#ffbb63' : '#c6ecff';
           g.globalAlpha = (.22 + .2 * wave) * (1 - d) * (lamp ? 1 : light);
-          g.fillRect(round(cx + spread + 3 * wave), lamp ? 13 + y % 43 : (lake - moon.y) / 1.17 + y % 33 - 8, size, 1 / sc);
+          g.fillRect(round(cx + spread + 3 * wave), lamp ? 13 + y % 43 : (lake - moon.y) / 1.17 + y % 33 - 8, size, 1 / res);
         }
       }
       for (let i = 0; i < 6; i++) {
         const age = (i / 6 + t * .11) % 1;
         g.globalAlpha = .42 * (1 - age) ** 2;
         g.strokeStyle = '#96e6fc';
-        g.lineWidth = 1 / sc;
+        g.lineWidth = 1 / res;
         g.beginPath();
         g.ellipse(falls, 0, 26 + 74 * age, 2 + 32 * age, 0, .23, PI - .23);
         g.stroke();
@@ -472,13 +612,18 @@ PixelScenes.register({
         g.fillRect(round(falls + (19 + u * 53) * cos(a)), round(u * (11 + 8 * sin(a))), 2 + i % 6, 1);
       }
       g.restore();
-      ctx.drawImage(water, 0, lake * sc);
+      if (!software) ctx.drawImage(water, viewX * sc, lake * sc, span * sc, depth * sc);
     }
 
     return {
       layers: [peaks, woods, shore, islands, frame].map((L, i) => ({ L, f: L.f, fog: [1, .85, .5, .22, .04][i] })),
+      mist: { layer: 1, y0: 145, h: 94, center: 191 }, fogLayer: 2,
       horizon: 154, lights,
       art: { colors, sky, paint },
+      ice: [
+        { layer: 2, y0: 96, y1: lake, vertical: true, wet: m => m >= 14 && m <= 18, ramp: [15, 16, 17, 17, 18] },
+        { layer: 2, y0: lake, y1: H + min(50, headroom), wet: () => true, ramp: [5, 6, 7, 7, 8] },
+      ],
       reflection: { layer: 2, y0: lake, draw: mirror },
     };
   },

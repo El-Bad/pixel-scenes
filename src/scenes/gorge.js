@@ -3,13 +3,13 @@
 // Only the falling water, its spray, the creek's reflection and the weather move.
 PixelScenes.register({
   id: 'gorge', name: 'Ice Gorge Falls', category: 'Quiet places',
-  option: { label: 'Falls', values: { flowing: 'Flowing', frozen: 'Frozen solid' }, def: 'flowing' },
+  freezes: true,
+  option: { events: { flowing: 'thaw', frozen: 'freeze' }, label: 'Falls', values: { flowing: 'Flowing', frozen: 'Frozen solid' }, def: 'flowing' },
   newSeed: 'Draw a new gorge',
   build(st, S) {
     const { W, H, R, vn, fbm, cl } = S;
     const { sin, cos, round, floor, abs, max, min, PI } = Math;
     const { span, dot, box, at, range, fir, spruce, boulder, birch, bayer, mirror, mask, rand } = S.ink, colors = S.ink.colors();
-    const frozen = st.opt === 'frozen';
     const far = S.indexedLayer(.03), rim = S.indexedLayer(.08), gorge = S.indexedLayer(.2);
     const floorL = S.indexedLayer(.5), front = S.indexedLayer(.95);
     const fx = 330 + rand(-10, 10), lip = 118, base = 252;
@@ -69,7 +69,7 @@ PixelScenes.register({
       for (let x = round(cx - hw); x <= cx + hw; x++) {
         const u = (x - cx) / hw, edge = abs(u) > .84 - .06 * vn(y / 9, x);
         let ink;
-        if (edge || frozen) ink = vn(x / 2, y / 7) > .5 ? 44 : vn(x / 3, y / 13) > .45 ? 43 : 42;
+        if (edge) ink = vn(x / 2, y / 7) > .5 ? 44 : vn(x / 3, y / 13) > .45 ? 43 : 42;
         else {
           const groove = vn(u * hw / 3, fx);
           ink = y < lip + 1 ? 48 : groove > .64 ? 47 : groove > .35 ? 46 : 45;
@@ -99,9 +99,9 @@ PixelScenes.register({
     for (let y = base; y < H; y++) for (let x = 0; x < floorL.w; x++) {
       if (!water(x, y)) continue;
       // frozen over, or open water the reflection shows through
-      floorL.mat[y * floorL.w + x] = frozen ? (fbm(x / 30, y / 4 + 40, 2) > .58 ? 9 : vn(x / 9, y / 2) > .55 ? 44 : 43) : 40;
+      floorL.mat[y * floorL.w + x] = 40;
       // a lip of snow on the far edge, ice along the near bank
-      if (!water(x, y - 1)) { dot(floorL, x, y, 9); dot(floorL, x, y + 1, frozen ? 43 : 42); }
+      if (!water(x, y - 1)) { dot(floorL, x, y, 9); dot(floorL, x, y + 1, 42); }
       else if (!water(x, y + 1)) dot(floorL, x, y, 44);
     }
     // ice shelves and snowy rocks in the water
@@ -121,7 +121,7 @@ PixelScenes.register({
       if (R() < .25) { boulder(floorL, x, y - 3, rand(6, 12), rand(3, 5)); continue; }
       for (let j = 0; j < rand(2, 4); j++) dot(floorL, x + j - 1, y - rand(1, 3), 39);
     }
-    const waterMask = frozen ? null : mask(floorL, (x, y) => at(floorL, x, y) === 40);
+    const waterMask = mask(floorL, (x, y) => at(floorL, x, y) === 40);
 
     // ---------- birches and spruces framing the view ----------
     for (let x = 0; x < front.w; x++) {
@@ -138,17 +138,13 @@ PixelScenes.register({
     }
 
     // ---------- what moves ----------
+    const drawFlow = S.ink.waterfall(flow);
     function paint(g, sc, E, layer, pan, ink) {
-      if (frozen) return;
+      if (E.wv.ice === 1) return;
       const t = E.time;
       if (layer === 2) {
         g.save(); g.scale(sc, sc); g.translate(-pan, 0);
-        for (const p of flow) {
-          const n = vn(p.column * .48, p.drop * 1.7 - t * 4.4);
-          if (n < .53) continue;
-          g.fillStyle = ink[min(48, p.ink + (n > .75 ? 2 : 1))];
-          g.fillRect(p.x, p.y, 1, 1);
-        }
+        drawFlow(g, t, ink);
         g.restore();
       }
       if (layer === 4) {
@@ -158,7 +154,7 @@ PixelScenes.register({
         for (let i = 0; i < 40; i++) {
           const u = (i * .37 + t * .45) % 1, side = i % 2 ? 1 : -1;
           const x = fx + 24 * sin(i * 15) + u * (side * 16 + wind * .25), y = base + 4 - u * (14 + 8 * cos(i)), r = 3 + u * 7, h = 2 + round(u * 4);
-          g.globalAlpha = .3 * (1 - u);
+          g.globalAlpha = .3 * (1 - u) * (1 - E.wv.ice);
           for (let j = -h; j <= h; j++) { const hw = round(r * Math.sqrt(1 - (j / (h + .1)) ** 2)); g.fillRect(round(x) - hw, round(y) + j, 2 * hw + 1, 1); }
         }
         g.restore();
@@ -177,9 +173,14 @@ PixelScenes.register({
 
     return {
       layers: [far, rim, gorge, floorL, front].map((L, i) => ({ L, f: L.f, fog: [1, .8, .55, .22, .05][i] })),
+      mist: { layer: 2, y0: 189, h: 94, center: 235 },
       horizon: 128,
       art: { colors, sky, paint },
-      reflection: frozen ? undefined : { layer: 3, y0: base, draw: mirror({ axis: base - 3, y0: base, y1: H, mask: waterMask, stretch: 1.05, amp: .5 }) },
+      ice: [
+        { layer: 2, y0: lip - 2, y1: base + 4, vertical: true, wet: m => m >= 45 && m <= 48, ramp: [42, 43, 43, 44, 44] },
+        { layer: 3, y0: base, wet: m => m === 40, ramp: [42, 43, 44, 8, 9] },
+      ],
+      reflection: { layer: 3, y0: base, draw: mirror({ axis: base - 3, y0: base, y1: H, mask: waterMask, stretch: 1.05, amp: .5 }) },
     };
   },
 });

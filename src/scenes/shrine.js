@@ -4,7 +4,7 @@
 // Only the flags, the fog, the incense smoke and the weather move.
 PixelScenes.register({
   id: 'shrine', name: 'Shrine Pass', category: 'Quiet places',
-  option: { label: 'Valley', values: { sea: 'Sea of clouds', low: 'Low fog' }, def: 'sea' },
+  option: { events: { sea: 'clouds', low: 'fog' }, label: 'Valley', values: { sea: 'Sea of clouds', low: 'Low fog' }, def: 'sea' },
   weather: { spindrift: { n: 'Spindrift', cov: .3, snow: 1, wind: 46, haze: .05, mist: 0 } },
   newSeed: 'Draw a new pass',
   build(st, S) {
@@ -205,7 +205,7 @@ PixelScenes.register({
     // ---------- the sea of cloud ----------
     // Two banks of billows, built once per palette as ink maps, then coloured per light key
     // and glided by fractions of an art pixel.
-    const BW = 1024, low = st.opt === 'low';
+    const BW = 1024;
     function bankMap(top, h, seed, n) {
       const m = new Uint8Array(BW * h), lobes = [];
       // a few big billows and many small ones riding on them
@@ -241,8 +241,8 @@ PixelScenes.register({
     }
     function bayer(x, y) { const B = [0, 8, 2, 10, 12, 4, 14, 6, 3, 11, 1, 9, 15, 7, 13, 5]; return (B[(y & 3) * 4 + (x & 3)] + .5) / 16; }
     const banks = [
-      { layer: 1, y0: 150, h: 150, map: null, top: low ? 92 : 64, seed: 71, speed: 1.1 },
-      { layer: 2, y0: 200, h: 160, map: null, top: low ? 78 : 50, seed: 83, speed: 2.2 },
+      { layer: 1, y0: 150, h: 150, map: null, top: 64, seed: 71, speed: 1.1 },
+      { layer: 2, y0: 200, h: 186, map: null, top: 50, seed: 83, speed: 2.2 },
     ];
     for (const b of banks) { b.map = bankMap(b.top, b.h, b.seed, b.layer === 1 ? 30 : 24); b.c = document.createElement('canvas'); b.c.width = BW; b.c.height = b.h; b.key = ''; b.x = R() * BW; }
     const rgb = css => [parseInt(css.slice(1, 3), 16), parseInt(css.slice(3, 5), 16), parseInt(css.slice(5, 7), 16)];
@@ -270,7 +270,7 @@ PixelScenes.register({
           for (const k of banks) k.x = (k.x + dt * k.speed * (1 + wind * .02)) % BW;
         }
         paintBank(b, ink);
-        const lift = mist * 14 + E.wv.haze * 6;
+        const lift = mist * 14 + E.wv.haze * 6 - (1 - E.wv.bank) * 28;
         const X = round((-b.x - pan) * sc), Y = round((b.y0 - lift) * sc);
         g.drawImage(b.c, X, Y, BW * sc, b.h * sc);
         g.drawImage(b.c, X + BW * sc, Y, BW * sc, b.h * sc);
@@ -314,6 +314,7 @@ PixelScenes.register({
 
     return {
       layers: [far, ridges, spurs, pass, front].map((L, i) => ({ L, f: L.f, fog: [1, .8, .55, .22, .05][i] })),
+      mist: { layer: 2, y0: 173, h: 94, center: 219 },
       horizon: 150,
       lights: [{ layer: 3, x: shX, y: base - 12, r: 16, kind: 'fire' }],
       smoke,

@@ -2,10 +2,11 @@
 // Written only with the toolkit S, as an example of a scene made from scratch.
 PixelScenes.register({
   id:'lake',name:'Frozen Lake',
-  option:{label:'Lake',values:{frozen:'Frozen over',open:'Open water'},def:'frozen'},
+  freezes: true,
+  option:{ events: { open: 'thaw', frozen: 'freeze' }, label:'Lake',values:{frozen:'Frozen over',open:'Open water'},def:'frozen'},
   newSeed:'Draw a new lake',
   build(st,S){
-    const {W,H,R,fbm,lit,put,SNOW,ROCK,GRAN,ICE,WATER}=S,open=st.opt==='open',y0=214;
+    const {W,H,R,fbm,lit,put,SNOW,ROCK,GRAN,ICE,WATER}=S,y0=214;
     // far range, big and hazy
     const l1=S.layer(.03,.45);S.range(l1,{n:5,hmin:H*.2,hmax:H*.36,base:178,bottom:200,rough:26,det:8,st:.12,s:23,mb:5,sf:.04});
     // forested hills in front of the range
@@ -16,9 +17,9 @@ PixelScenes.register({
     const l3=S.layer(.16,.08),t3=new Float32Array(l3.w);for(let x=0;x<l3.w;x++)t3[x]=y0-4-fbm(x*.03,8,3)*6;
     for(let x=0;x<l3.w;x++)for(let y=Math.round(t3[x]);y<y0;y++)put(l3,x,y,SNOW,lit(0,-.9,.45),0);
     for(let x=0;x<l3.w;x+=2+Math.floor(R()*3))if(fbm(x*.05,12,2)>.42)S.spruce(l3,x,Math.round(t3[x])+2,10+Math.floor(R()*12),{snow:.55});
-    // the lake: ice with drifts, and an open lead whose width depends on the option
+    // the lake: ice with drifts, and an open lead where the ice retreats
     const l4=S.layer(.3,0),water=[];
-    const lead=y=>{const k=(y-y0)/(H-y0);return{c:l4.cx+Math.sin(k*3.2+.6)*90-20+k*60,w:(open?26:9)+k*(open?150:46)}};
+    const lead=y=>{const k=(y-y0)/(H-y0);return{c:l4.cx+Math.sin(k*3.2+.6)*90-20+k*60,w:26+k*150}};
     for(let y=y0;y<H;y++){const k=(y-y0)/(H-y0),L=lead(y);for(let x=0;x<l4.w;x++){
       const e=Math.abs(x-L.c)/L.w+(fbm(x*.05,y*.2,2)-.5)*.35;
       if(e<1){put(l4,x,y,WATER,.3);water.push(x,y,0);continue}
