@@ -34,7 +34,9 @@ input[type=range]{width:100%;accent-color:var(--acc);height:28px}
 .cat{flex-basis:100%;color:var(--mut);font-size:12px;margin-top:4px}
 .note{color:var(--mut);font-size:13px;min-height:18px}
 code{font:12px "Geist Mono",monospace;color:#d8cfc6;overflow-wrap:anywhere}
-.sw{display:flex;flex-wrap:wrap;gap:2px}.sw i{width:12px;height:12px}
+.sw{display:flex;flex-wrap:wrap;gap:2px}
+button.o .n{margin-left:6px;opacity:.6;font:12px "Geist Mono",monospace}
+button.o:disabled{opacity:.4;cursor:default;transform:none}.sw i{width:12px;height:12px}
 #load{position:fixed;left:16px;bottom:16px;z-index:3;padding:10px 14px;border-radius:10px;background:rgb(17 17 17 / .82);font-size:13px;color:var(--mut)}
 #load[hidden]{display:none}
 @media (max-width:640px){#panel{left:8px;right:8px;top:auto;bottom:68px;width:auto;max-height:68vh}#panel[hidden]{transform:translateY(calc(100% + 80px))}}
@@ -67,7 +69,7 @@ code{font:12px "Geist Mono",monospace;color:#d8cfc6;overflow-wrap:anywhere}
     <div class="row" data-k="pal"></div>
     <div class="sw" id="sw"></div>
     <div class="row" data-k="cam"></div>
-    <div class="row"><button class="o" type="button" id="hd" aria-pressed="false">Sharp reflections</button></div>
+    <div class="row"><button class="o" type="button" id="hd" aria-pressed="false">Sharp reflections</button><button class="o" type="button" id="tp" aria-pressed="false" title="Nothing outside the palette: the sky, aurora, mist, glows and water are snapped to it too, with dithering, drawn in art pixels">True palette only</button></div>
     <div class="row"><button class="o" type="button" id="seed">Draw a new one</button><button class="o" type="button" id="fs">Go fullscreen</button><button class="o" type="button" id="save">Save 4K wallpaper</button></div>
   </div>
   <div class="grp">
@@ -106,21 +108,23 @@ const SHARE_URL=document.documentElement.dataset.share||'';
 const OPTS={mode:[['cycle','Day cycle'],['hold','Hold'],['real','Real time, '+F.PLACE.name]],len:[['1','1 min day'],['5','5 min'],['20','20 min'],['60','1 hour']],
   weather:[['auto','Automatic'],['clear','Clear'],['light','Light snow'],['storm','Snowstorm'],['mist','Valley mist']],
   scene:Object.values(F.SCENES).map(s=>[s.id,s.name]),opt:[],
-  pal:Object.keys(F.PALS).map(k=>[k.toLowerCase().replace(/[^a-z0-9]/g,''),k]),cam:[['glide','Glide'],['whole','Whole pixel'],['still','Still']]};
-const PAL=Object.fromEntries(OPTS.pal);
+  pal:Object.keys(F.PALS).map(k=>[k.toLowerCase().replace(/[^a-z0-9]/g,''),k,F.PALS[k].split(' ').length]).sort((a,b)=>a[2]-b[2]||a[1].localeCompare(b[1])),cam:[['glide','Glide'],['whole','Whole pixel'],['still','Still']]};
+const PAL=Object.fromEntries(OPTS.pal.map(o=>[o[0],o[1]]));
+// palette buttons show their size
+OPTS.pal=OPTS.pal.map(o=>[o[0],`${o[1]}<span class="n">${o[2]}</span>`]);
 const optsFor=id=>{const o=F.SCENES[id].option;return o?Object.entries(o.values):[['std','Default']]};
 const optDef=id=>F.SCENES[id].option?.def||'std';
 // a scene can bring weather of its own (scene.weather), offered only while it is shown
 const BASEWX=OPTS.weather.slice(),weatherFor=id=>BASEWX.concat(Object.entries(F.SCENES[id]?.weather||{}).map(([k,w])=>[k,w.n]));
-let st={scene:'falls',mode:'cycle',len:'5',hour:13,weather:'auto',opt:'frozen',pal:'resurrect64',seed:11,cam:'still',hd:false,paused:false};
+let st={tp:false,scene:'falls',mode:'cycle',len:'5',hour:13,weather:'auto',opt:'frozen',pal:'resurrect64',seed:11,cam:'still',hd:false,paused:false};
 OPTS.opt=optsFor(st.scene);
 // #scene-mode-hhmm-weather-option-palette-seed-camera, e.g. #falls-cycle5-1300-auto-frozen-resurrect64-11-still
 // (links without the scene in front are Frozen Falls links from before scenes existed; -hd on the end turns on sharp reflections)
 const hhmm=h=>{const m=Math.round(((h%24)+24)%24*60)%1440;return String(Math.floor(m/60)).padStart(2,'0')+String(m%60).padStart(2,'0')};
-const toHash=()=>[st.scene,st.mode==='cycle'?'cycle'+st.len:st.mode,hhmm(st.hour),st.weather,st.opt,st.pal,st.seed,st.cam].concat(st.hd?['hd']:[]).join('-');
+const toHash=()=>[st.scene,st.mode==='cycle'?'cycle'+st.len:st.mode,hhmm(st.hour),st.weather,st.opt,st.pal,st.seed,st.cam].concat(st.hd?['hd']:[],st.tp?['tp']:[]).join('-');
 function fromHash(h){let p=(h||'').replace(/^#/,'').split('-');if(!F.SCENES[p[0]])p=['falls',...p];if(p.length<7)return false;const m=/^(cycle)(\d+)$|^(hold|real)$/.exec(p[1]);
   if(!m||!/^\d{4}$/.test(p[2])||!weatherFor(F.SCENES[p[0]]?p[0]:'falls').some(o=>o[0]===p[3])||!optsFor(p[0]).some(o=>o[0]===p[4])||!PAL[p[5]]||!/^\d+$/.test(p[6]))return false;
-  Object.assign(st,{scene:p[0],mode:m[1]?'cycle':m[3],len:m[2]&&OPTS.len.some(o=>o[0]===m[2])?m[2]:st.len,hour:+p[2].slice(0,2)+(+p[2].slice(2))/60,weather:p[3],opt:p[4],pal:p[5],seed:+p[6],cam:OPTS.cam.some(o=>o[0]===p[7])?p[7]:st.cam,hd:p[8]==='hd'});return true}
+  Object.assign(st,{scene:p[0],mode:m[1]?'cycle':m[3],len:m[2]&&OPTS.len.some(o=>o[0]===m[2])?m[2]:st.len,hour:+p[2].slice(0,2)+(+p[2].slice(2))/60,weather:p[3],opt:p[4],pal:p[5],seed:+p[6],cam:OPTS.cam.some(o=>o[0]===p[7])?p[7]:st.cam,hd:p.slice(8).includes('hd'),tp:p.slice(8).includes('tp')});return true}
 try{const s=JSON.parse(localStorage.getItem('pixelscenes1')||'null');if(s&&!location.hash)fromHash('#'+s)}catch(e){}
 fromHash(location.hash);
 let lastHash='';const saveHash=()=>{const h=toHash();if(h===lastHash)return;lastHash=h;try{history.replaceState(null,'','#'+h)}catch(e){}try{localStorage.setItem('pixelscenes1',h)}catch(e){}$('code').textContent='#'+h};
@@ -147,6 +151,7 @@ document.querySelectorAll('[data-k]').forEach(el=>{const k=el.dataset.k;fill(el)
 $('hour').addEventListener('input',e=>{st.hour=+e.target.value/60;if(st.mode==='real')st.mode='hold';ui()});
 $('play').addEventListener('click',()=>{st.paused=!st.paused;ui()});
 $('hd').addEventListener('click',()=>{st.hd=!st.hd;ui()});
+$('tp').addEventListener('click',()=>{st.tp=!st.tp;ui()});
 $('seed').addEventListener('click',()=>{st.seed=Math.floor(Math.random()*1e6);rebuild();ui()});
 $('fs').addEventListener('click',()=>{(document.fullscreenElement?document.exitFullscreen():$('stage').requestFullscreen()).catch(()=>{$('note').textContent='Fullscreen is blocked here. Open the page in its own tab.'})});
 $('copy').addEventListener('click',async()=>{const inFrame=window.top!==window,link=(inFrame&&SHARE_URL?SHARE_URL:location.href.split('#')[0])+'#'+toHash();
@@ -161,7 +166,7 @@ let real=null,realAt=0;
 function ui(){
   const sc0=F.SCENES[st.scene];OPTS.opt=optsFor(st.scene);const or=$('optrow');if(or.dataset.for!==st.scene){or.dataset.for=st.scene;fill(or)}or.style.display=sc0.option?'':'none';
   OPTS.weather=weatherFor(st.scene);const wr=document.querySelector('[data-k=weather]');if(wr.dataset.for!==st.scene){wr.dataset.for=st.scene;fill(wr)}
-  $('seed').textContent=sc0.newSeed||'Draw a new one';$('hd').setAttribute('aria-pressed',String(st.hd));F.E.hdRefl=st.hd;
+  $('seed').textContent=sc0.newSeed||'Draw a new one';$('hd').setAttribute('aria-pressed',String(st.hd));$('tp').setAttribute('aria-pressed',String(st.tp));$('hd').disabled=st.tp;F.E.hdRefl=st.hd&&!st.tp;
   document.querySelectorAll('[data-k] button').forEach(b=>b.setAttribute('aria-pressed',String(b.dataset.v===String(st[b.parentElement.dataset.k]))));
   $('lens').style.display=st.mode==='cycle'?'':'none';$('play').style.display=st.mode==='real'?'none':'';
   $('play').textContent=st.paused?'Run the clock':'Pause the clock';
@@ -182,13 +187,16 @@ function step(id){if(id!==building)return;const m=F.missingKeys(),total=Object.k
   if(!m.length){$('load').hidden=true;return}$('load').textContent=`Preparing the light, ${total-m.length} of ${total}`;
   const p=F.pairAt(((st.hour%24)+24)%24),next=m.includes(p.a)?p.a:m.includes(p.b)?p.b:m[0];setTimeout(()=>{if(id!==building)return;F.makeKey(next);step(id)},16)}
 
+// True palette only: the frame at 1x on a CPU-side canvas, every pixel snapped to the palette, scaled up whole
+let tpc=null;function truePalette(g,s){if(!tpc){const c=document.createElement('canvas');c.width=W;c.height=H;tpc=c.getContext('2d',{willReadFrequently:true,alpha:false})}
+  F.render(tpc,1,st.cam,false);F.snapFrame(tpc);g.imageSmoothingEnabled=false;g.drawImage(tpc.canvas,0,0,W*s,H*s)}
 let last=performance.now(),hashT=0;
 function loop(now){requestAnimationFrame(loop);try{frame(now)}catch(e){console.error(e)}}
 function frame(now){const dt=Math.min(.1,(now-last)/1000);last=now;let dtH=0;
   if(st.mode==='real'){if(!real||now-realAt>1000){real=F.sunNow();realAt=now}const h=F.realToNominal(real);dtH=dt/3600;st.hour=h}
   else if(st.mode==='cycle'&&!st.paused){dtH=dt*24/(+st.len*60);st.hour=(st.hour+dtH)%24}
   else dtH=dt/20;
-  F.E.hour=st.hour;F.stepWeather(st.weather,dt,dtH);F.update(dt,st.cam);F.render(ctx,sc,st.cam,st.cam==='glide');
+  F.E.hour=st.hour;F.stepWeather(st.weather,dt,dtH);F.update(dt,st.cam);if(st.tp)truePalette(ctx,sc);else F.render(ctx,sc,st.cam,st.cam==='glide');
   if(!panel.hidden||now-hashT>2000){hashT=now;
     $('hour').value=Math.round(st.hour*60)%1440;
     if(st.mode==='real'&&real)$('clk').textContent=fmt(real.now),$('sub').textContent=`${F.PLACE.name} time. Sunrise ${fmt(real.rise)}, sunset ${fmt(real.set)}. ${F.keyName()}.`;
@@ -198,7 +206,7 @@ function frame(now){const dt=Math.min(.1,(now-last)/1000);last=now;let dtH=0;
 
 // 4K: the current frame at exactly 6x
 const dlP=window.claude?.use?window.claude.use('downloads'):Promise.resolve(null);
-$('save').addEventListener('click',async()=>{const c=document.createElement('canvas');c.width=W*6;c.height=H*6;F.render(c.getContext('2d'),6,st.cam,true);
+$('save').addEventListener('click',async()=>{const c=document.createElement('canvas');c.width=W*6;c.height=H*6;if(st.tp)truePalette(c.getContext('2d'),6);else F.render(c.getContext('2d'),6,st.cam,true);
   const blob=await new Promise(r=>c.toBlob(r,'image/png')),fn=`${toHash()}-3840x2160.png`,dl=window.claude?.use?await dlP:null;
   if(dl){try{await dl.save({filename:fn,data:blob});$('note').textContent='Saved '+fn}catch(e){$('note').textContent=e&&e.code==='declined'?'Save cancelled.':'Saving is not available in this view.'}return}
   const a=document.createElement('a');a.href=URL.createObjectURL(blob);a.download=fn;document.body.append(a);a.click();a.remove();$('note').textContent='Saved '+fn});

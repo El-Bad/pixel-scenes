@@ -34,9 +34,10 @@ Favorites are also in the page's control panel. Add one to `FAVS` in `index.html
 - **Day and night.** Drag the time of day through 24 hours, or let the day loop, with a full day lasting 1, 5, 20 or 60 minutes. The sun and moon move on arcs, stars come out as it gets dark, and the light changes colour from blue hour through dawn, midday, golden hour, sunset and dusk.
 - **Real time.** This mode follows the clock in Denver, Colorado, and that day's real sunrise and sunset (a NOAA approximation). Change `PLACE` in `src/engine.js` for another location.
 - **Weather.** Pick Clear, Light snow, Snowstorm or Valley mist, or choose Automatic for random weather that lasts for stretches of the day. Changes ease in instead of switching instantly.
-- **Palettes.** Every colour except the sky gradient is snapped to one [Lospec](https://lospec.com/palette-list) palette, chosen in Lab colour space. There are 13 palettes, from 8 to 256 colours.
+- **Palettes.** Every colour except the sky gradient is snapped to one [Lospec](https://lospec.com/palette-list) palette, chosen in Lab colour space. There are 18 palettes, from 4 to 256 colours, listed by size.
 - **Scene links.** The page address holds the whole setup, so a link opens exactly the same view. For example, `#falls-cycle5-1300-auto-frozen-resurrect64-11-still` reads as scene, mode and cycle length, time, weather, scene option, palette, seed and camera. Links without the scene in front open Frozen Falls.
 - **Sharp reflections.** Off by default. When on, water mirrors the live frame at full screen resolution and in full colour, with ripples finer than an art pixel. The water keeps its pixel-art outline. Scene links mark it with `-hd` at the end.
+- **True palette only.** Off by default. A few things stay outside the palette on purpose: the sky gradient, see-through effects (aurora, mist, glows, smoke, the water's tint) and sharp reflections. With this on, the frame is drawn in art pixels and every pixel is snapped to the palette, with ordered dithering between the two nearest colours, so a 4-colour palette shows exactly 4 colours. Scene links mark it with `-tp` at the end.
 - **4K export.** Save the current frame as a 3840×2160 PNG, exactly 6× the art.
 
 Press **H**, or use the button in the corner, to show or hide the controls.
@@ -145,6 +146,10 @@ A scene can also own its colours and moving parts instead of the lit materials: 
 
 `src/inkkit.js` gives such scenes a shared start as `S.ink`: a common set of inks with day, sunset and night ramps (`S.ink.colors(extra)` adds a scene's own), helpers that draw on whole art pixels (`span`, `box`, `range` for mountain ranges, `fir`, `spruce`, `birch`, `boulder`, `cairn`), and `mirror` with `mask` for open water that reflects the live frame, sharp when Sharp reflections is on and in art pixels when it is off. Shrine Pass, Ice Gorge Falls and Mirror Lake are built on it.
 
+### True palette for embedders
+
+`PixelScenes.snapFrame(ctx)` snaps a finished frame to the current palette (dithered). Draw at scale 1 into a canvas made with `getContext('2d', { willReadFrequently: true })`, snap it, then scale it up: reading pixels back from a GPU-backed canvas is several times slower. `index.html` does this for True palette only.
+
 ### Overlays: water and other moving pixels
 
 An overlay lists pixels as `[x, y, kind, x, y, kind, ...]` on one layer. Its `color(kind, x, y, t, K)` function returns a palette index every frame, where `t` is the time in seconds and `K` is the current light key. Add `hd: true` to a reflection overlay so the Sharp reflections switch can draw it at screen resolution. The waterfall in `src/scenes/falls.js` scrolls noise down the channel. Every scene with open water uses `S.reflect`.
@@ -153,7 +158,9 @@ Snow falls on the last three layers. Fog thickens toward the back by each layer'
 
 ## Palettes
 
-SLSO8, Lospec500, Apollo, Resurrect 64, Endesga 64, AAP-64, Famicube, Journey, Rewild 64, Jehkoba64, AAP Splendor 128, SLYNYRD 128 and Duel 256, all from [lospec.com/palette-list](https://lospec.com/palette-list). The palettes belong to their authors; see each palette's Lospec page for credit.
+![Moonveil Falls in Blk Aqu4 with True palette only: exactly 4 colours](docs/true-palette-moonveil-blkaqu4.png)
+
+Blk Aqu4, Hollow, Kirokaze Gameboy, Moonlight GB and Rustic GB (4 colours each, picked for how Moonveil Falls looks in them), SLSO8, Lospec500, Apollo, Resurrect 64, Endesga 64, AAP-64, Famicube, Journey, Rewild 64, Jehkoba64, AAP Splendor 128, SLYNYRD 128 and Duel 256, all from [lospec.com/palette-list](https://lospec.com/palette-list). The palettes belong to their authors; see each palette's Lospec page for credit.
 
 To add one, save `https://lospec.com/palette-list/<slug>.hex` into `tools/palettes-raw/`, add it to the list in `tools/build-palettes.mjs`, and run:
 
