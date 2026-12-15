@@ -84,6 +84,7 @@ code{font:12px "Geist Mono",monospace;color:#d8cfc6;overflow-wrap:anywhere}
 <script src="src/palettes.js"></script>
 <script src="src/engine.js"></script>
 <script src="src/kit.js"></script>
+<script src="src/inkkit.js"></script>
 <script src="src/scenes/falls.js"></script>
 <script src="src/scenes/lake.js"></script>
 <script src="src/scenes/cabin.js"></script>
@@ -94,6 +95,8 @@ code{font:12px "Geist Mono",monospace;color:#d8cfc6;overflow-wrap:anywhere}
 <script src="src/scenes/wild.js"></script>
 <script src="src/scenes/moonveil.js"></script>
 <script src="src/scenes/shrine.js"></script>
+<script src="src/scenes/gorge.js"></script>
+<script src="src/scenes/mirrorlake.js"></script>
 <!-- new scenes go above this line (tools/new-scene.mjs adds them) -->
 <script>
 {
@@ -150,7 +153,7 @@ $('copy').addEventListener('click',async()=>{const inFrame=window.top!==window,l
   try{await navigator.clipboard.writeText(link);$('note').textContent='Copied the scene link.'}catch(e){$('note').textContent='Copy is blocked here. The scene code is #'+toHash()}});
 
 // favorite views: [name, scene link]; add your own here
-const FAVS=[['Duel noon falls','falls-cycle5-1346-auto-frozen-duel256-11-still'],['Storm lake, sharp reflections','lake-real-0901-storm-open-duel256-11-still-hd'],['Moonveil aurora','moonveil-hold-0215-dust-aurora-duel256-11-still-hd'],['Shrine at sunrise','shrine-hold-0648-mist-sea-duel256-11-still']];
+const FAVS=[['Duel noon falls','gorge-cycle5-1346-auto-flowing-duel256-11-still'],['Storm lake, sharp reflections','mirrorlake-real-0901-storm-open-duel256-11-still-hd'],['Moonveil aurora','moonveil-hold-0215-dust-aurora-duel256-11-still-hd'],['Shrine at sunrise','shrine-hold-0648-mist-sea-duel256-11-still']];
 $('favs').innerHTML=FAVS.map(f=>`<button class="o" type="button" data-h="${f[1]}">${f[0]}</button>`).join('');
 $('favs').addEventListener('click',e=>{const b=e.target.closest('button');if(b)location.hash=b.dataset.h});
 const fmt=h=>{h=((h%24)+24)%24;let H12=Math.floor(h)%12||12;const m=Math.floor((h%1)*60);return `${H12}:${String(m).padStart(2,'0')} ${h<12?'AM':'PM'}`};

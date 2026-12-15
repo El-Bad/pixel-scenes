@@ -25,7 +25,7 @@ from pathlib import Path
 from playwright.sync_api import sync_playwright
 
 ROOT = Path(__file__).resolve().parent.parent
-SCRIPTS = ['src/palettes.js', 'src/engine.js', 'src/kit.js', *sorted(str(p.relative_to(ROOT)) for p in ROOT.glob('src/scenes/*.js'))]
+SCRIPTS = ['src/palettes.js', 'src/engine.js', 'src/kit.js', 'src/inkkit.js', *sorted(str(p.relative_to(ROOT)) for p in ROOT.glob('src/scenes/*.js'))]
 
 SETUP = '''([scene, seed, pal, opt, hour, wx, sc, t, cam]) => {
   const F = PixelScenes, c = document.querySelector('canvas');

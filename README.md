@@ -11,17 +11,21 @@ Animated pixel art winter landscapes, drawn entirely in code at 640×360. They r
 
 ## Favorites
 
-**[Duel noon falls](https://el-bad.github.io/pixel-scenes/#falls-cycle5-1346-auto-frozen-duel256-11-still)**: Frozen Falls, seed 11, Duel 256 palette, starting at 1:46 PM on a 5-minute day with automatic weather.
+**[Duel noon falls](https://el-bad.github.io/pixel-scenes/#gorge-cycle5-1346-auto-flowing-duel256-11-still)**: Ice Gorge Falls, seed 11, Duel 256 palette, starting at 1:46 PM on a 5-minute day with automatic weather.
 
-![Frozen Falls at 1:46 PM in Duel 256](docs/favorite-falls-duel256.png)
+![Ice Gorge Falls at 1:46 PM in Duel 256](docs/favorite-gorge-duel256.png)
 
-**[Storm lake, sharp reflections](https://el-bad.github.io/pixel-scenes/#lake-real-0901-storm-open-duel256-11-still-hd)**: Frozen Lake with open water, seed 11, Duel 256 palette, in a snowstorm with Sharp reflections on. It follows real Colorado time, so it shows the current time of day (pictured at 9:01 AM).
+**[Storm lake, sharp reflections](https://el-bad.github.io/pixel-scenes/#mirrorlake-real-0901-storm-open-duel256-11-still-hd)**: Mirror Lake with open water, seed 11, Duel 256 palette, in a snowstorm with Sharp reflections on. It follows real Colorado time, so it shows the current time of day (pictured at 9:01 AM).
 
-![Frozen Lake in a snowstorm with sharp reflections, Duel 256](docs/favorite-lake-storm-duel256.png)
+![Mirror Lake in a snowstorm with sharp reflections, Duel 256](docs/favorite-mirrorlake-storm-duel256.png)
+
+These two began as views of [Frozen Falls](https://el-bad.github.io/pixel-scenes/#falls-cycle5-1346-auto-frozen-duel256-11-still) and [Frozen Lake](https://el-bad.github.io/pixel-scenes/#lake-real-0901-storm-open-duel256-11-still-hd), which are still there; the favorites now open the same views redrawn in the painted style.
 
 **[Moonveil aurora](https://el-bad.github.io/pixel-scenes/#moonveil-hold-0215-dust-aurora-duel256-11-still-hd)**: Moonveil Falls at 2:15 AM, northern lights over the lake in diamond dust, with sharp reflections.
 
 ![Moonveil Falls under the northern lights](docs/moonveil-aurora.png)
+
+**[Shrine at sunrise](https://el-bad.github.io/pixel-scenes/#shrine-hold-0648-mist-sea-duel256-11-still)**: Shrine Pass at 6:48 AM, a sea of cloud rising in valley mist.
 
 Favorites are also in the page's control panel. Add one to `FAVS` in `index.html`.
 
@@ -51,6 +55,8 @@ Press **H**, or use the button in the corner, to show or hide the controls.
 | **Wild Valley**: untouched ranges and forested hills over a valley | Open lake / Frozen lake / Sea of fog |
 | **Moonveil Falls** (Quiet places): a waterfall into a still alpine lake, a lit cabin, northern lights after dark and its own Diamond dust weather. See [how it was made](docs/moonveil.md) | Northern lights / Starlight |
 | **Shrine Pass** (Quiet places): a stone shrine on a high pass, prayer flags in the wind, and a sea of cloud filling the valley below. Its own weather, Spindrift, sets the flags snapping | Sea of clouds / Low fog |
+| **Ice Gorge Falls** (Quiet places): Frozen Falls redrawn in the painted style, a waterfall in a gorge of basalt columns, a creek that mirrors it, birches and spruces | Flowing / Frozen solid |
+| **Mirror Lake** (Quiet places): Frozen Lake redrawn in the painted style, a ring of peaks over a forest shore and a lead of open water that mirrors them | Open water / Frozen over |
 
 ![All eight scenes](docs/scenes.png)
 
@@ -137,6 +143,8 @@ Return those from `build` as `lights`, `smoke` and `beam`. Windows (`S.GLASS`) a
 
 A scene can also own its colours and moving parts instead of the lit materials: `S.indexedLayer(f)`, `art: { colors, sky, paint }`, `reflection.draw`, a `category` and `weather` of its own. Moonveil Falls uses all of them; see [docs/moonveil.md](docs/moonveil.md#what-the-engine-gained). To review a scene's artwork across lights and weathers, render studies with `python tools/preview.py <scene> ...` (Python, Playwright, Pillow).
 
+`src/inkkit.js` gives such scenes a shared start as `S.ink`: a common set of inks with day, sunset and night ramps (`S.ink.colors(extra)` adds a scene's own), helpers that draw on whole art pixels (`span`, `box`, `range` for mountain ranges, `fir`, `spruce`, `birch`, `boulder`, `cairn`), and `mirror` with `mask` for open water that reflects the live frame, sharp when Sharp reflections is on and in art pixels when it is off. Shrine Pass, Ice Gorge Falls and Mirror Lake are built on it.
+
 ### Overlays: water and other moving pixels
 
 An overlay lists pixels as `[x, y, kind, x, y, kind, ...]` on one layer. Its `color(kind, x, y, t, K)` function returns a palette index every frame, where `t` is the time in seconds and `K` is the current light key. Add `hd: true` to a reflection overlay so the Sharp reflections switch can draw it at screen resolution. The waterfall in `src/scenes/falls.js` scrolls noise down the channel. Every scene with open water uses `S.reflect`.
@@ -166,7 +174,8 @@ src/scenes/cabin.js, village.js, lighthouse.js, farm.js, camp.js, wild.js
 tools/new-scene.mjs      scaffolds a scene
 tools/build-palettes.mjs rebuilds src/palettes.js
 src/scenes/moonveil.js   Moonveil Falls (Quiet places), drawn with indexed art; see docs/moonveil.md
-src/scenes/shrine.js     Shrine Pass (Quiet places), drawn the same way
+src/inkkit.js            shared inks and helpers for painted scenes (S.ink)
+src/scenes/shrine.js, gorge.js, mirrorlake.js   painted scenes built on it
 tools/preview.py         renders still studies and animated previews of a scene, headless
 ```
 
