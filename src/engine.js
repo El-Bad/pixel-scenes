@@ -57,8 +57,8 @@ const tone=(mat,s)=>{const a=MAT[mat].a;return [0,1,2].map(i=>1-Math.exp(-2.1*a[
 // ---------- layers ----------
 // an indexed-art layer holds only ink numbers (scene.art maps them to palette colours per light key)
 function indexedLayer(f){const w=W+Math.ceil(CP*f)+2;return{f,w,hz:0,cx:W/2+CP*f/2,mat:new Uint8Array(w*H)}}
-function mkL(f,hz){const l=indexedLayer(f),n=l.mat.length;return{...l,hz,lv:new Uint8Array(n),hx:new Uint8Array(n),nrm:new Float32Array(n*3),idx:new Uint8Array(n).fill(255)}}
-function put(l,x,y,m,d,ex=0){x=x|0;y=y|0;if(x<0||y<0||x>=l.w||y>=H)return;const i=y*l.w+x;l.mat[i]=m;l.hx[i]=ex;l.idx[i]=255;if(d===-1){l.lv[i]=255;l.nrm[i*3]=LN[0];l.nrm[i*3+1]=LN[1];l.nrm[i*3+2]=LN[2]}else l.lv[i]=lq(d)}
+function mkL(f,hz){const l=indexedLayer(f),n=l.mat.length;return{...l,hz,lv:new Uint8Array(n),hx:new Uint8Array(n),nrm:new Int16Array(n*3),idx:new Uint8Array(n).fill(255)}}
+function put(l,x,y,m,d,ex=0){x=x|0;y=y|0;if(x<0||y<0||x>=l.w||y>=H)return;const i=y*l.w+x;l.mat[i]=m;l.hx[i]=ex;l.idx[i]=255;if(d===-1){l.lv[i]=255;l.nrm[i*3]=LN[0]*32767;l.nrm[i*3+1]=LN[1]*32767;l.nrm[i*3+2]=LN[2]*32767}else l.lv[i]=lq(d)}
 function putI(l,x,y,ci){x=x|0;y=y|0;if(x<0||y<0||x>=l.w||y>=H)return;const i=y*l.w+x;l.idx[i]=ci;l.mat[i]=l.mat[i]||WATER}
 const has=(l,x,y)=>x>=0&&y>=0&&x<l.w&&y<H&&l.mat[(y|0)*l.w+(x|0)]>0;
 function finish(l){const hz0=Math.round(l.hz*20);for(let i=0;i<l.mat.length;i++){if(l.idx[i]!==255||!l.mat[i])continue;l.idx[i]=colorOf(l.mat[i],l.lv[i],Math.min(19,hz0+l.hx[i]))}}
@@ -195,7 +195,7 @@ function makeKey(name){const def=KDEF[name];
   const grad=y=>{const t=Math.min(1,Math.max(0,y/HZ))*(stops.length-1),i=Math.min(stops.length-2,Math.floor(t));return mixc(stops[i],stops[i+1],t-i)};k.grad=grad;
   k.layers=G.layers.map(o=>{const L=o.L,out=new Uint8Array(L.w*H).fill(255),hz0=Math.round(L.hz*20);
     if(art){for(let i=0;i<out.length;i++)if(L.mat[i])out[i]=art.ink[L.mat[i]];return out}
-    for(let i=0;i<out.length;i++){const m=L.mat[i];if(!m)continue;let lv=L.lv[i];if(lv===255){const d=L.nrm[i*3]*LD[0]+L.nrm[i*3+1]*LD[1]+L.nrm[i*3+2]*LD[2];lv=lq(d>0?d:0)}out[i]=colorOf(m,lv,Math.min(19,hz0+L.hx[i]))}return out});
+    for(let i=0;i<out.length;i++){const m=L.mat[i];if(!m)continue;let lv=L.lv[i];if(lv===255){const d=(L.nrm[i*3]*LD[0]+L.nrm[i*3+1]*LD[1]+L.nrm[i*3+2]*LD[2])/32767;lv=lq(d>0?d:0)}out[i]=colorOf(m,lv,Math.min(19,hz0+L.hx[i]))}return out});
   k.c=art?art.ink.map(i=>PAL.css[i]):G.keyColors(S);
   k.fire=[snap(hx('fff0a8')),snap(hx('ffb347')),snap(hx('e8622c')),snap(hx('9c2f22'))];k.snow0=colorOf(SNOW,5,0);k.snow1=colorOf(SNOW,3,2);k.spray=snap(mixc(LT.haze,[1,1,1],.45));k.spray2=snap(mixc(LT.haze,[1,1,1],.1));
   k.mist=snap(mixc(LT.haze,[1,1,1],.2));k.fog=snap(LT.haze);k.fogS=snap(mixc(LT.haze,[.8,.82,.86],.45));k.haze=LT.haze;
@@ -350,6 +350,23 @@ function render(ctx,sc,cam,glide=true){if(!G.layers)return;const bl=blend();if(!
       ctx.fillStyle=PAL.css[p.c?dom.snow0:dom.snow1];const x=p.x-off(p.f);
       if(glide)ctx.fillRect(Math.round(x*sc),Math.round(p.y*sc),p.z*sc,p.z*sc);else ctx.fillRect(Math.floor(x)*sc,Math.floor(p.y)*sc,p.z*sc,p.z*sc)}})}
 
+// ---------- true palette: every pixel of a finished frame in the palette ----------
+// The renderer keeps a few things outside the palette on purpose: the sky gradient, see-through effects (aurora, mist,
+// glows, smoke, water tint) and sharp reflections. snapFrame(ctx) snaps a frame drawn at 1x to the palette, with 4x4
+// ordered dithering between each colour's two nearest inks (in Lab, like snap), through a lookup by 15-bit colour.
+// Read it back from a canvas made with { willReadFrequently: true }: from a GPU-backed one it is several times slower.
+const BY8=Uint8Array.from(BY,v=>Math.floor((v+.5)/16*255));let SF=null;
+function sfPair(k){const L=lab([((k>>10)*8+4)/255,(((k>>5)&31)*8+4)/255,((k&31)*8+4)/255]);let a=0,ad=1e9,b=0,bd=1e9;
+  for(let i=0;i<PAL.lab.length;i++){const d=d2(L,PAL.lab[i]);if(d<ad){b=a;bd=ad;a=i;ad=d}else if(d<bd){b=i;bd=d}}if(PAL.lab.length<2)b=a;
+  const A=PAL.lab[a],B=PAL.lab[b],ab=d2(A,B)||1,t=cl(((L[0]-A[0])*(B[0]-A[0])+(L[1]-A[1])*(B[1]-A[1])+(L[2]-A[2])*(B[2]-A[2]))/ab);
+  SF.a[k]=a;SF.b[k]=b;SF.t[k]=Math.round(t*255);SF.done[k]=1}
+function snapFrame(g){if(!PAL||!G.layers)return;if(!SF||SF.pal!==PAL)SF={pal:PAL,px:Uint32Array.from(PAL.rgb,c=>(255<<24|Math.round(c[2]*255)<<16|Math.round(c[1]*255)<<8|Math.round(c[0]*255))>>>0),
+  a:new Uint8Array(32768),b:new Uint8Array(32768),t:new Uint8Array(32768),done:new Uint8Array(32768)};
+  const {px,a,b,t,done}=SF,w=g.canvas.width,h=g.canvas.height,im=g.getImageData(0,0,w,h),d=new Uint32Array(im.data.buffer);
+  for(let y=0,i=0;y<h;y++){const by=(y&3)<<2;for(let x=0;x<w;x++,i++){const v=d[i],k=((v>>3)&31)<<10|((v>>11)&31)<<5|((v>>19)&31);
+    if(!done[k])sfPair(k);d[i]=px[t[k]>BY8[by|(x&3)]?b[k]:a[k]]}}
+  g.putImageData(im,0,0)}
+
 // ---------- weather: fixed or automatic ----------
 const WAUTO={seg:null,left:0};
 const WDUR={clear:[3,9],light:[2,6],storm:[1,3.5],mist:[1.5,4]};
@@ -374,6 +391,6 @@ function sunNow(d=new Date(),pl=PLACE){const f=new Intl.DateTimeFormat('en-US',{
 function realToNominal(r){const {now,rise,noon,set}=r;if(now>=rise&&now<=set)return now<=noon?RISE+(now-rise)/(noon-rise)*(NOON-RISE):NOON+(now-noon)/(set-noon)*(SET-NOON);
   const rr=now<rise?now+24:now;return (SET+(rr-set)/(rise+24-set)*(RISE+24-SET))%24}
 
-window.PixelScenes={W,H,S,PALS,KEYS,WX,E,G,SCENES,PLACE,register,setup,makeKey,missingKeys,update,render,stepWeather,sunNow,realToNominal,pairAt,WAUTO,KDEF,
+window.PixelScenes={W,H,S,PALS,KEYS,WX,E,G,SCENES,PLACE,register,setup,makeKey,missingKeys,update,render,stepWeather,sunNow,realToNominal,pairAt,WAUTO,KDEF,snapFrame,
   palette:()=>PAL,keyName:()=>{const p=anchorAt(((E.hour%24)+24)%24);return p.w<.5?KEYS[p.a].n:KEYS[p.b].n}};
 })();
