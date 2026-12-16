@@ -10,15 +10,26 @@ const hx=h=>[parseInt(h.slice(0,2),16)/255,parseInt(h.slice(2,4),16)/255,parseIn
 const lab=c=>{const f=v=>v<=.04045?v/12.92:((v+.055)/1.055)**2.4;const r=f(c[0]),g=f(c[1]),b=f(c[2]);
   let X=(r*.4124+g*.3576+b*.1805)/.95047,Y=r*.2126+g*.7152+b*.0722,Z=(r*.0193+g*.1192+b*.9505)/1.08883;
   const t=v=>v>.008856?Math.cbrt(v):7.787*v+16/116;X=t(X);Y=t(Y);Z=t(Z);return[116*Y-16,500*(X-Y),200*(Y-Z)]};
-let PAL;
-function setPal(name){const hex=PALS[name].split(' ');const rgb=hex.map(hx),rgba=new Uint8ClampedArray(hex.length*4);
+let PAL,outputPal;
+function palette(name,hex){const rgb=hex.map(hx),rgba=new Uint8ClampedArray(hex.length*4);
   rgb.forEach((c,i)=>rgba.set([c[0]*255,c[1]*255,c[2]*255,255],4*i));
-  PAL={name,hex,rgb,pixels:new Uint32Array(rgba.buffer),lab:hex.map(h=>lab(hx(h))),css:hex.map(h=>'#'+h),cache:new Map(),dc:new Map()}}
+  return {name,hex,rgb,pixels:new Uint32Array(rgba.buffer),lab:hex.map(h=>lab(hx(h))),css:hex.map(h=>'#'+h),cache:new Map(),dc:new Map()}}
+// Small ramps retain intermediate values until after compositing.
+function setPal(name,strict=false){
+  outputPal=palette(name,PALS[name].split(' '));
+  outputPal.strict=strict;
+  PAL=strict&&outputPal.rgb.length<=8
+    ?palette('values',Array.from({length:64},(_,i)=>Math.round(i*255/63).toString(16).padStart(2,'0').repeat(3)))
+    :outputPal;
+  if(PAL!==outputPal)outputPal.order=outputPal.lab.map((_,i)=>i).sort((a,b)=>outputPal.lab[a][0]-outputPal.lab[b][0]);
+}
 const d2=(a,b)=>(a[0]-b[0])**2+(a[1]-b[1])**2+(a[2]-b[2])**2;
 const cl=v=>v<0?0:v>1?1:v;
 const key=c=>(Math.round(cl(c[0])*63)<<12)|(Math.round(cl(c[1])*63)<<6)|Math.round(cl(c[2])*63);
-function snap(c){const k=key(c);let v=PAL.cache.get(k);if(v!==undefined)return v;
-  const L=lab(c);let bi=0,bd=1e9;for(let i=0;i<PAL.lab.length;i++){const d=d2(L,PAL.lab[i]);if(d<bd){bd=d;bi=i}}PAL.cache.set(k,bi);return bi}
+function inkDistance(a,b){return d2(a,b)+1.6*(a[0]-b[0])**2}
+function snap(c){if(PAL!==outputPal)return Math.round(cl(.2126*c[0]+.7152*c[1]+.0722*c[2])*63);
+  const k=key(c);let v=PAL.cache.get(k);if(v!==undefined)return v;
+  const L=lab(c);let bi=0,bd=1e9;for(let i=0;i<PAL.lab.length;i++){const d=outputPal.strict?inkDistance(L,PAL.lab[i]):d2(L,PAL.lab[i]);if(d<bd){bd=d;bi=i}}PAL.cache.set(k,bi);return bi}
 function pair(c){const k=key(c);let v=PAL.dc.get(k);if(v)return v;
   const L=lab(c);let a=0,ad=1e9,b=0,bd=1e9;for(let i=0;i<PAL.lab.length;i++){const d=d2(L,PAL.lab[i]);if(d<ad){b=a;bd=ad;a=i;ad=d}else if(d<bd){b=i;bd=d}}
   const A=PAL.lab[a],B=PAL.lab[b],ab=d2(A,B)||1,t=Math.max(0,Math.min(1,((L[0]-A[0])*(B[0]-A[0])+(L[1]-A[1])*(B[1]-A[1])+(L[2]-A[2])*(B[2]-A[2]))/ab));
@@ -60,8 +71,8 @@ const tone=(mat,s)=>{const a=MAT[mat].a;return [0,1,2].map(i=>1-Math.exp(-2.1*a[
 // ---------- layers ----------
 // an indexed-art layer holds only ink numbers (scene.art maps them to palette colours per light key)
 function indexedLayer(f,top=0){const w=W+Math.ceil(CP*f)+2;return{f,w,top,hz:0,cx:W/2+CP*f/2,mat:new Uint8Array(w*(H+top))}}
-function mkL(f,hz){const l=indexedLayer(f),n=l.mat.length;return{...l,hz,lv:new Uint8Array(n),hx:new Uint8Array(n),nrm:new Float32Array(n*3)}}
-function put(l,x,y,m,d,ex=0){x=x|0;y=y|0;if(x<0||y<0||x>=l.w||y>=H)return;const i=y*l.w+x;l.mat[i]=m;l.hx[i]=ex;if(d===-1){l.lv[i]=255;l.nrm[i*3]=LN[0];l.nrm[i*3+1]=LN[1];l.nrm[i*3+2]=LN[2]}else l.lv[i]=lq(d)}
+function mkL(f,hz){const l=indexedLayer(f),n=l.mat.length;return{...l,hz,lv:new Uint8Array(n),hx:new Uint8Array(n),nrm:new Int16Array(n*3)}}
+function put(l,x,y,m,d,ex=0){x=x|0;y=y|0;if(x<0||y<0||x>=l.w||y>=H)return;const i=y*l.w+x;l.mat[i]=m;l.hx[i]=ex;if(d===-1){l.lv[i]=255;l.nrm[i*3]=Math.round(LN[0]*32767);l.nrm[i*3+1]=Math.round(LN[1]*32767);l.nrm[i*3+2]=Math.round(LN[2]*32767)}else l.lv[i]=lq(d)}
 const has=(l,x,y)=>x>=0&&y>=0&&x<l.w&&y<H&&l.mat[(y|0)*l.w+(x|0)]>0;
 // spruce: drooping tiers, needle clumps, snow on the upper side of each tier
 function spruce(l,cx,by,h,o={}){
@@ -222,7 +233,8 @@ function buildGeometry(st){
   G.artWidth=W+2*G.side;
   SEED=st.seed;rs=st.seed*7919+17;const HZ=G.HZ=Math.round(H*.5);
   LT={sun:[1,1,1],amb:[.3,.3,.3],haze:[.5,.5,.5],cc:new Map()};
-  const o=scn.build({seed:st.seed,opt:st.opt??scn.option?.def,top:G.top,side:G.side,artWidth:G.artWidth},S);
+  const o=scn.build({seed:st.seed,opt:st.opt??scn.option?.def,top:G.top,side:G.side,artWidth:G.artWidth,
+    strict:outputPal.strict,ramp:PAL!==outputPal?outputPal.rgb.length:0},S);
   G.weather=weatherFor(scn);G.opt=st.opt??scn.option?.def;
   WAUTO.seg=null;WAUTO.queue=[];WAUTO.left=0;E.transition=null;
   E.wv.ice=E.wv.fog=E.wv.clouds=0;
@@ -235,7 +247,7 @@ function buildGeometry(st){
   if(!G.art)for(const {L} of G.layers){
     let count=0;
     for(let i=0;i<L.mat.length;i++)if(L.mat[i]&&L.lv[i]===255)count++;
-    const normals=new Float32Array(count*3);
+    const normals=new Int16Array(count*3);
     for(let i=0,d=0;i<L.mat.length;i++)if(L.mat[i]&&L.lv[i]===255){
       normals[d++]=L.nrm[i*3];normals[d++]=L.nrm[i*3+1];normals[d++]=L.nrm[i*3+2];
     }
@@ -282,7 +294,7 @@ function makeKey(name){const def=KDEF[name];
     for(let i=0,n=0;i<out.length;i++){
       const m=L.mat[i];if(!m)continue;
       let lv=L.lv[i];
-      if(lv===255){const d=L.nrm[n++]*LD[0]+L.nrm[n++]*LD[1]+L.nrm[n++]*LD[2];lv=lq(d>0?d:0)}
+      if(lv===255){const d=(L.nrm[n++]*LD[0]+L.nrm[n++]*LD[1]+L.nrm[n++]*LD[2])/32767;lv=lq(d>0?d:0)}
       out[i]=colorOf(m,lv,Math.min(19,hz0+L.hx[i]));
     }
     return out});
@@ -320,7 +332,7 @@ function weatherFor(scene){
   return {...WX,...(scene.freezes?waterWeather:{}),...scene.weather};
 }
 let parts=[],snowByLayer=[],spray=[];
-function setup(st){setPal(st.pal);buildGeometry(st);E.smoke=[];G.smokeE.forEach(e=>e.acc=Math.random());if(G.smokeE.length)for(let k=0;k<400;k++)stepSmoke(1/20,0);for(const n in K)delete K[n];E.mix=[];E.fl=null;E.sprayC=E.mistC=E.mistIm=null;E.cloudKey=E.mistKey=E.skyKey=E.fogKey='';E.fogC=null;
+function setup(st){setPal(st.pal,st.strict);buildGeometry(st);E.smoke=[];G.smokeE.forEach(e=>e.acc=Math.random());if(G.smokeE.length)for(let k=0;k<400;k++)stepSmoke(1/20,0);for(const n in K)delete K[n];E.mix=[];E.fl=null;E.sprayC=E.mistC=E.mistIm=null;E.cloudKey=E.mistKey=E.skyKey=E.fogKey='';E.fogC=null;
   E.cloudC=document.createElement('canvas');E.cloudC.width=G.CW;E.cloudC.height=G.HZ;
   if(G.mistB){E.mistC=document.createElement('canvas');E.mistC.width=G.MW;E.mistC.height=G.mistB.h}
   E.starC=document.createElement('canvas');E.starC.width=G.artWidth;E.starC.height=H+G.top;E.lastTw=-1;
@@ -503,7 +515,14 @@ function drawSnow(ctx,li,sc,glide,dom,n){
 }
 function frontSnow(ctx,sc,glide,minimum){
   const {A,B,lv}=blend();
-  if(A)drawSnow(ctx,2,sc,glide,lv>8?B:A,Math.max(minimum,E.wv.snow/3));
+  if(!A)return;
+  const dom=lv>8?B:A;
+  drawSnow(ctx,2,sc,glide,dom,Math.max(minimum,E.wv.snow/3));
+  // The native layer bypasses snapFrame. Give it one solid output ink.
+  if(PAL!==outputPal){
+    const order=outputPal.order;
+    ctx.fillStyle=outputPal.css[order[Math.round(PAL.rgb[dom.snow0][0]*(order.length-1))]];
+  }
 }
 // glide: the camera pan moves in screen pixels; otherwise in whole art pixels. Sky, clouds, mist, sun and moon always glide.
 function render(ctx,sc,cam,glide=true,viewX=0,viewY=0,software=null,externalSnow=false){if(!G.layers)return;const bl=blend();if(!bl.A)return;const {A,B,lv}=bl,dom=lv>8?B:A,wv=E.wv,t=E.time;
@@ -578,6 +597,68 @@ function stepFlurry(dt,wind){if(!flurry.length)return;const dr=Math.exp(-2.4*dt)
 function drawFlurry(ctx,sc,dom){for(const f of flurry){const l=f.age/f.ttl,x=Math.floor(f.x),y=Math.floor(f.y);if(l>.65&&bay(x,y)<(l-.65)/.35)continue;
   ctx.fillStyle=PAL.css[f.c?dom.snow0:dom.snow1];ctx.fillRect(x*sc,y*sc,f.z*sc,f.z*sc)}}
 
+// ---------- true palette: every pixel of a finished frame in the palette ----------
+// Keep a solid core around each ink. Only the transitions are stippled.
+function valueRamp(pal,px){
+  const order=pal.order;
+  return Uint32Array.from({length:256*32},(_,i)=>{
+    const value=(i>>5)*(order.length-1)/255,threshold=(BY[i&15]+.5)/16;
+    return px[order[Math.floor(value+.5+(.5-threshold)*((i&16) ? .22 : .42))]]})}
+const channel=Uint8Array.from({length:256},(_,i)=>Math.min(63,(i+2)>>2));
+const rgbKey=v=>channel[v&255]<<12|channel[v>>8&255]<<6|channel[v>>16&255];
+function frameTable(pal){
+  const px=pal.pixels;
+  if(pal!==PAL)return{px,ramp:valueRamp(pal,px)};
+  // Cache the two ink indices and coverage together. An existing palette
+  // pixel is already finished, even if its 6-bit cell centre isn't exact.
+  // The high bit marks a populated cell; the low three bytes hold a, b
+  // and the number of pixels out of sixteen that should use b.
+  const pairs=new Uint32Array(1<<18);
+  px.forEach((v,i)=>pairs[rgbKey(v)]=0x80000000|i);
+  return{px,pairs}}
+function framePair(k,inks){
+  const c=lab([(k>>12)*4/255,((k>>6)&63)*4/255,(k&63)*4/255]);
+  let a=0,error=Infinity;
+  for(let i=0;i<inks.length;i++){const d=inkDistance(c,inks[i]);if(d<error){error=d;a=i}}
+  // The second nearest ink may be on the same side of the target. Prefer
+  // a mix that brackets it, penalising widely separated, noisy pairs.
+  const A=inks[a],dl=2.6*(c[0]-A[0]),da=c[1]-A[1],db=c[2]-A[2];
+  let b=a,coverage=0,best=0;
+  if(error>4)for(let i=0;i<inks.length;i++){
+    const B=inks[i],dot=dl*(B[0]-A[0])+da*(B[1]-A[1])+db*(B[2]-A[2]);
+    if(dot<=0)continue;
+    const span=inkDistance(A,B),t=dot/span;
+    const gain=dot*t-(.18+span/4300)*span*t*(1-t);
+    if(gain>best){best=gain;b=i;coverage=Math.round(16*cl((t-.09)/.82))}}
+  // Keep the same dots lit as a gradient crosses its midpoint.
+  if(coverage&&b<a){const tmp=a;a=b;b=tmp;coverage=16-coverage}
+  return 0x80000000|coverage<<16|b<<8|a}
+// Read from a 1x canvas made with {willReadFrequently:true}. An embedder
+// displaying at 1x can write directly to a different canvas.
+function snapFrame(g,dest=g,viewX=0,viewY=0){
+  if(!outputPal||!G.layers)return;
+  const {px,ramp,pairs}=outputPal.frame||(outputPal.frame=frameTable(outputPal));
+  const w=g.canvas.width,h=g.canvas.height,im=g.getImageData(0,0,w,h),d=new Uint32Array(im.data.buffer);
+  const water=G.refl?.y0??Infinity;
+  for(let y=0,i=0;y<h;y++){
+    // Stagger short horizontal runs on the water instead of a checkerboard.
+    // Anchor dithering and the waterline to the scene across monitor offsets.
+    const worldY=y+viewY,wet=worldY>=water,row=(worldY&3)*4,shift=wet?2:0;
+    const offset=viewX+(wet?Math.floor(hash2(worldY,11)*16):0);
+    for(let x=0;x<w;x++,i++){
+      const v=d[i],cell=row|((x+offset)>>shift&3);
+      if(ramp){
+        const value=(54*(v&255)+183*(v>>8&255)+19*(v>>16&255))>>8;
+        d[i]=ramp[value<<5|(wet?16:0)|cell];
+      }else{
+        const k=rgbKey(v),pair=pairs[k]||(pairs[k]=framePair(k,outputPal.lab));
+        const coverage=pair>>16&255,threshold=wet?3*coverage-16:coverage;
+        d[i]=px[BY[cell]<threshold?(pair>>8&255):(pair&255)];
+      }
+    }
+  }
+  dest.putImageData(im,0,0)}
+
 // ---------- weather: fixed or automatic ----------
 // Deal each eligible event once per round. Keep freeze and thaw together
 // so every cold spell has time to settle and then recede.
@@ -647,5 +728,5 @@ function realToNominal(r){const {now,rise,noon,set}=r;if(now>=rise&&now<=set)ret
   const rr=now<rise?now+24:now;return (SET+(rr-set)/(rise+24-set)*(RISE+24-SET))%24}
 
 window.PixelScenes={get W(){return W},H,S,PALS,KEYS,WX,E,G,SCENES,PLACE,register,setup,makeKey,missingKeys,update,render,frontSnow,stepWeather,sunNow,realToNominal,pairAt,WAUTO,weatherFor,KDEF,stir,flurry:flurryAt,dropKey,
-  palette:()=>PAL,keyName:()=>{const p=anchorAt(((E.hour%24)+24)%24);return p.w<.5?KEYS[p.a].n:KEYS[p.b].n}};
+  snapFrame,palette:()=>outputPal,keyName:()=>{const p=anchorAt(((E.hour%24)+24)%24);return p.w<.5?KEYS[p.a].n:KEYS[p.b].n}};
 })();

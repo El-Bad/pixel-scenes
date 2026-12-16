@@ -568,7 +568,8 @@ namespace PixelWallpaper
         {
             controlsItem.Text = "Open the controls (" + S.Hotkey + ")";
             interactItem.Checked = S.Interactive;
-            sharpItem.Checked = Sharp;
+            sharpItem.Enabled = Array.IndexOf(S.Scene.Split('-'), "tp") < 0;
+            sharpItem.Checked = sharpItem.Enabled && Sharp;
             coverItem.Checked = S.PauseWhenCovered;
             startItem.Checked = Autostart.On;
             foreach (ToolStripItem i in sceneMenu.DropDownItems)

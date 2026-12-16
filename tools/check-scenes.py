@@ -81,6 +81,40 @@ def check_desktop(page):
     page.wait_for_timeout(180)
     assert page.evaluate("sent.filter(m=>m.t==='snowFrame').length===1")
     page.evaluate("host({t:'snowScreens',displays:[]});host({t:'panel',on:true})")
+    # A strict panoramic frame must use the actual output inks, even for
+    # native foreground snow. Toggling back restores the HD water layers.
+    assert page.locator('[data-k=pal] .n').count() == 18
+    page.locator('[data-k=pal] [data-v=blkaqu4]').click()
+    page.locator('#tp').click()
+    page.wait_for_function("""PixelScenes.palette()?.strict && !document.querySelector('#save').disabled
+      && document.querySelector('#code').textContent.endsWith('-hd-tp')""")
+    assert page.locator('#hd').is_disabled()
+    assert page.evaluate("""() => {
+      const F=PixelScenes, canvases=[...document.querySelectorAll('#stage canvas')];
+      const allowed=new Set(F.palette().pixels);
+      return allowed.size===4 && !F.E.hdRefl && canvases.length===2 && canvases.every(c=>{
+        const pixels=new Set(new Uint32Array(c.getContext('2d').getImageData(0,0,c.width,c.height).data.buffer));
+        return c.width===656 && pixels.size===4 && [...pixels].every(p=>allowed.has(p))
+      })
+    }""")
+    page.evaluate("""() => {
+      host({t:'panel',on:false});
+      host({t:'snowScreens',displays:[true,true]});
+      scenePage.st.weather='storm';
+      PixelScenes.stepWeather('storm',10,0);
+      sent.length=0;
+    }""")
+    page.wait_for_function("sent.filter(m=>m.t==='snowFrame'&&m.data).length>=2",timeout=5000)
+    assert page.evaluate("""sent.filter(m=>m.t==='snowFrame').every(m=>
+      PixelScenes.palette().hex.some(h=>parseInt(h,16)===m.rgb))""")
+    page.evaluate("""() => {
+      host({t:'snowScreens',displays:[]});
+      host({t:'panel',on:true});
+      host({t:'scene',hash:'moonveil-hold-0100-clear-aurora-duel256-11-still-hd'});
+      PixelScenes.stepWeather('clear',10,0);
+    }""")
+    page.wait_for_function("""!PixelScenes.palette().strict && PixelScenes.E.hdRefl
+      && document.querySelectorAll('#stage canvas').length===6""")
     assert '↔' in page.locator('[data-k=scene] [data-v=moonveil]').inner_text()
     page.locator('#moveLeft').click()
     page.locator('#gap').fill('10')
@@ -125,7 +159,7 @@ def check_desktop(page):
     other = page.locator('#stage iframe').element_handle().content_frame()
     other.wait_for_function("PixelScenes.G.scene?.id==='silverthread' && PixelScenes.E.time>0")
     page.evaluate("""() => {
-      sent.length=0;
+      window.sent=sent.filter(m=>m.t!=='snowFrame');
       host({t:'panel',on:false});
       host({t:'snowScreens',displays:[true,true]});
     }""")
@@ -288,6 +322,8 @@ def main():
           for(const scene of Object.values(F.SCENES)){
             for(const opt of Object.keys(scene.option?.values||{std:1})){
               F.setup({scene:scene.id,seed:11,opt,pal:'Duel 256'});
+              if(!F.G.art && F.G.layers.some(o=>!(o.L.nrm instanceof Int16Array)))
+                throw Error('uncompressed normals in '+scene.id);
               if(opt===(scene.option?.def||'std')){
                 const keys=Object.keys(F.G.weather),seen=new Set();
                 let prev='';
@@ -340,7 +376,7 @@ def main():
           return count
         }""")
         assert not errors, errors
-        print(f"Passed {count} renders, weather rotations, freeze/thaw, all display modes, clock edits, CPU water, presets and host controls.")
+        print(f"Passed {count} renders, weather rotations, freeze/thaw, all display modes, aligned snow, true palettes, clock edits, CPU water, presets and host controls.")
         browser.close()
 
 

@@ -42,8 +42,24 @@ PixelScenes.register({
       '49283d','965057','e88350','ffbc4e','fff3c5',
     ].map(hx);
     const polarSky = ['080d29','163460','526498','cb94ab'].map(hx);
+    // Small ramps: hold the near trees in silhouette, separate the far
+    // ridges from the valley and save paper white for ice and window light.
+    const moonValues = [4, 16, 22, 38, 83, 98, 163, 187, 75, 106, 133, 188, 242, 56, 87, 159, 197, 255, 4, 76, 165, 232, 255];
+    const sunValues = [9, 23, 62, 84, 113, 170, 233, 250, 82, 103, 121, 235, 255, 68, 95, 166, 207, 255, 13, 77, 162, 94, 182];
     function colors(key) {
       const warm = cl((key.sun[0] - key.sun[2] - .15) * 1.55);
+      if (st.ramp) {
+        const shade = cl(key.night + warm * .48);
+        const gray = (v) => [v / 255, v / 255, v / 255];
+        const sky = [79, 162, 196, 248].map((v, i) => gray(S.lerp(v, [4, 18, 80, 164][i], shade)));
+        const ink = [0, ...sunValues.map((v, i) => {
+          const value = S.lerp(v, moonValues[i], shade);
+          if (st.ramp === 4) return snap(gray(value));
+          const natural = mixc(mixc(day[i], sunset[i], warm), night[i], key.night);
+          return snap(mixc(gray(value), natural, .45));
+        })];
+        return { sky, ink };
+      }
       const sky = key.sky.map((c, i) => mixc(c, polarSky[i], key.night));
       const ink = [0, ...day.map((c, i) => snap(mixc(mixc(c, sunset[i], warm), night[i], key.night)))];
       return { sky, ink };
@@ -83,6 +99,7 @@ PixelScenes.register({
           else if (snow > .32 || vein > .64) c++;
           if (lit && snow > .82 && d < 32) c++;
           if (y > 119 + 26 * vein) c = max(c, 10);
+          if (st.ramp && !far && lit && y - edge < 2) c = 13;
           peaks.mat[y * peaks.w + x] = min(13, c);
         }
       }
@@ -393,8 +410,8 @@ PixelScenes.register({
     const veil = aurora.createLinearGradient(0, 0, 0, 85);
     veil.addColorStop(0, '#9466ff00');
     veil.addColorStop(.38, '#9266fc33');
-    veil.addColorStop(.72, '#1fdcc680');
-    veil.addColorStop(.94, '#76ffcbdd');
+    veil.addColorStop(.72, st.ramp ? '#baffed66' : '#1fdcc680');
+    veil.addColorStop(.94, st.ramp ? '#ffffff' : st.strict ? '#8dffde' : '#76ffcbdd');
     veil.addColorStop(1, '#34fbd600');
     // The curtain has two folds of one-pixel columns. As canvas calls that is the costliest thing in the scene,
     // so the columns are composited here into pixels and drawn in one call. veilC holds the gradient, premultiplied.
@@ -420,10 +437,11 @@ PixelScenes.register({
         const mid = 56 + 22 * sin(fold / 88 + t * .048), phase = fold / 27 - t * .09;
         const end = round(mid + 11 * sin(phase)), second = round(mid + 11 * sin(phase + .9) - 23);
         const ray = .34 + .5 * vn(x * .065 - t * .2, 3) + .16 * vn(x * .42, t * .3);
-        const gain = ray * (.65 + .33 * cos(x / 48 + t * .11));
+        const strength = cos(x / 48 + t * .11);
+        const gain = st.strict ? (.53 + .47 * ray) * (.83 + .17 * strength) : ray * (.65 + .33 * strength);
         for (let y = max(-margin, second - 85); y < end; y++) {
           const a = (y + 85 - end) * 4, b = (y + 85 - second) * 4;
-          const upper = y < second ? gain * .56 : 0;
+          const upper = y < second ? gain * (st.strict ? .47 : .56) : 0;
           const a2 = upper ? veilC[b + 3] * upper : 0;
           // The lower fold can start a few rows below the top of the sky.
           const alpha = a < 0 ? a2 : Math.fround(a2 + Math.fround(veilC[a + 3] * gain) * (1 - a2));
@@ -456,7 +474,7 @@ PixelScenes.register({
         const glow = ctx.createRadialGradient(b.x, b.y, 5, b.x, b.y, 58);
         glow.addColorStop(0, b.sun ? '#fff4be' : '#b5ebff');
         glow.addColorStop(1, '#ffffff00');
-        ctx.globalAlpha = clear * .36;
+        ctx.globalAlpha = clear * (st.ramp ? .23 : .36);
         ctx.fillStyle = glow;
         ctx.fillRect(b.x - 58, b.y - 58, 116, 116);
       }
@@ -571,8 +589,8 @@ PixelScenes.register({
       }
       const tint = g.createLinearGradient(0, 0, 0, h);
       tint.addColorStop(0, '#072c4526');
-      tint.addColorStop(.6, '#0934575a');
-      tint.addColorStop(1, '#081c40aa');
+      tint.addColorStop(.6, st.strict ? '#09182c30' : '#0934575a');
+      tint.addColorStop(1, st.strict ? '#08142b66' : '#081c40aa');
       g.fillStyle = tint;
       g.fillRect(0, 0, w, h);
       g.scale(res, res);
@@ -580,7 +598,7 @@ PixelScenes.register({
       g.fillStyle = '#b9faff';
       for (const [x, y, phase, size] of ripples) {
         const wave = sin(phase + t * .9);
-        g.globalAlpha = .09 * (1 + wave) * (.6 + wind * .4);
+        g.globalAlpha = (st.ramp ? .27 : .09) * (1 + wave) * (.6 + wind * .4);
         g.fillRect(round(x + 5 * wave), y, size, 1 / res);
       }
       // Broken paths of light stay under their sources as the moon and camera move.

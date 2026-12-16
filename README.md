@@ -43,9 +43,10 @@ These three variations have separate entries under **Scene** and **Favorites**. 
 - **Day and night.** Drag the time of day through 24 hours, or let the day loop, with a full day lasting 1, 5, 20 or 60 minutes. The sun and moon move on arcs, stars come out as it gets dark, and the light changes colour from blue hour through dawn, midday, golden hour, sunset and dusk.
 - **Real time.** This mode follows the clock in Denver, Colorado, and that day's real sunrise and sunset (a NOAA approximation). Change `PLACE` in `src/engine.js` for another location.
 - **Weather.** Automatic shuffles the events supported by each scene and plays each one once per round. Clear skies, light snow, snowstorms, valley mist, low clouds and low fog are joined by diamond dust in Moonveil and spindrift in the passes. Water scenes freeze from the edges and always thaw next. In real time each event lasts about four to six minutes while the animation runs. A faster day shortens the wait. Changes ease over four to ten seconds. Pick an event to hold it, or choose Automatic to resume cycling.
-- **Palettes.** Every colour except the sky gradient is snapped to one [Lospec](https://lospec.com/palette-list) palette, chosen in Lab colour space. There are 13 palettes, from 8 to 256 colours.
+- **Palettes.** Every colour except the sky gradient is snapped to one [Lospec](https://lospec.com/palette-list) palette, chosen in Lab colour space. The 18 palettes are listed by size, from 4 to 256 colours.
 - **Scene links.** The page address holds the whole setup, so a link opens exactly the same view. For example, `#falls-cycle5-1300-auto-frozen-resurrect64-11-still` reads as scene, mode and cycle length, time, weather, scene option, palette, seed and camera. Links without the scene in front open Frozen Falls.
 - **Sharp reflections.** On in the default Moonveil view. When on, water mirrors the live frame at full screen resolution and in full colour, with ripples finer than an art pixel. The water keeps its pixel-art outline. Scene links mark it with `-hd` at the end.
+- **True palette only.** This optional mode draws the sky, mist, aurora and reflections in the selected colours at art resolution. It preserves light and shadow on the four- and eight-colour palettes and dithers gradients on larger palettes. Switching it off restores your sharp reflection setting. Scene links save it as `-tp`.
 - **4K export.** Save the current frame as a 3840×2160 PNG, exactly 6× the art. Panoramas export at the full width of the landscape and 2160 pixels high.
 
 Press **H**, or use the button in the corner, to show or hide the controls.
@@ -181,6 +182,12 @@ A scene can also own its colours and moving parts instead of the lit materials: 
 
 `src/inkkit.js` gives such scenes a shared start as `S.ink`: a common set of inks with day, sunset and night ramps (`S.ink.colors(extra)` adds a scene's own), helpers that draw on whole art pixels (`span`, `box`, `range` for mountain ranges, `fir`, `spruce`, `birch`, `boulder`, `cairn`), and `mirror` with `mask` for open water that reflects the live frame, sharp when Sharp reflections is on and in art pixels when it is off. Shrine Pass, Ice Gorge Falls and Mirror Lake are built on it.
 
+### True palette for embedders
+
+Pass `strict: true` to `PixelScenes.setup` before building light keys to use the same shading as the page. Draw at scale 1 into a canvas made with `getContext('2d', { willReadFrequently: true })`, call `PixelScenes.snapFrame(ctx)` and then scale it up with smoothing off. The final pass is required: small palettes use intermediate greys while painting. `PixelScenes.palette()` still returns the selected output colours.
+
+`snapFrame(ctx)` works on an ordinary frame too, without changing how the scene is lit. Use `snapFrame(ctx, destinationCtx)` to write directly to a separate canvas at the same size. See `index.html` for the in-place version.
+
 ### Overlays: water and other moving pixels
 
 An overlay lists pixels as `[x, y, kind, x, y, kind, ...]` on one layer. Its `color(kind, x, y, t, K)` function returns a palette index every frame, where `t` is the time in seconds and `K` is the current light key. Add `hd: true` to a reflection overlay so the Sharp reflections switch can draw it at screen resolution. The waterfall in `src/scenes/falls.js` scrolls noise down the channel. Painted scenes use `reflection.draw` to sample the live frame instead.
@@ -189,7 +196,9 @@ Snow falls on the last three layers. Fog thickens toward the back by each layer'
 
 ## Palettes
 
-SLSO8, Lospec500, Apollo, Resurrect 64, Endesga 64, AAP-64, Famicube, Journey, Rewild 64, Jehkoba64, AAP Splendor 128, SLYNYRD 128 and Duel 256, all from [lospec.com/palette-list](https://lospec.com/palette-list). The palettes belong to their authors; see each palette's Lospec page for credit.
+![Moonveil Falls in Blk Aqu4 with True palette only: exactly 4 colours](docs/true-palette-moonveil-blkaqu4.png)
+
+Blk Aqu4, Hollow, Kirokaze Gameboy, Moonlight GB and Rustic GB (4 colours each, picked for how Moonveil Falls looks in them), SLSO8, Lospec500, Apollo, Resurrect 64, Endesga 64, AAP-64, Famicube, Journey, Rewild 64, Jehkoba64, AAP Splendor 128, SLYNYRD 128 and Duel 256, all from [lospec.com/palette-list](https://lospec.com/palette-list). The palettes belong to their authors; see each palette's Lospec page for credit.
 
 To add one, save `https://lospec.com/palette-list/<slug>.hex` into `tools/palettes-raw/`, add it to the list in `tools/build-palettes.mjs`, and run:
 
