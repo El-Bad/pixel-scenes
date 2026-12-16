@@ -206,7 +206,9 @@ Snow falls on the last three layers. Fog thickens toward the back by each layer'
 
 ## Palettes
 
-![Moonveil Falls in Blk Aqu4 with True palette only: exactly 4 colours](docs/true-palette-moonveil-blkaqu4.png)
+[Moonveil Falls in Hollow](https://el-bad.github.io/pixel-scenes/#moonveil-hold-0215-clear-aurora-hollow-11-still-tp) uses **True palette only** to draw the entire scene, including the aurora and its reflection, in just four colours.
+
+![Moonveil Falls at night in Hollow, with a pale aurora over the mountains and a cabin reflected in the lake](docs/true-palette-moonveil-hollow.png)
 
 Blk Aqu4, Hollow, Kirokaze Gameboy, Moonlight GB and Rustic GB (4 colours each, picked for how Moonveil Falls looks in them), SLSO8, Lospec500, Apollo, Resurrect 64, Endesga 64, AAP-64, Famicube, Journey, Rewild 64, Jehkoba64, AAP Splendor 128, SLYNYRD 128 and Duel 256, all from [lospec.com/palette-list](https://lospec.com/palette-list). The palettes belong to their authors; see each palette's Lospec page for credit.
 
