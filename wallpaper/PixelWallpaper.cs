@@ -340,7 +340,8 @@ namespace PixelWallpaper
             pauseItem.Checked = userPaused;
             if (wall == null || !wall.Ready) return;
             if (applied && p == lastPaused && rate == lastRate) return;
-            if (!applied || rate != lastRate) wall.Post("{\"t\":\"fps\",\"v\":" + rate + "}");
+            if (!applied || rate != lastRate)
+                wall.Post("{\"t\":\"fps\",\"v\":" + rate + ",\"snow\":" + Math.Max(30, S.Fps) + "}");
             if (!applied || p != lastPaused) wall.SetPaused(p);
             applied = true;
             lastPaused = p;

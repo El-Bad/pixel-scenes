@@ -71,6 +71,36 @@ def check_desktop(page):
       }
       return true;
     }""")
+    # Drive a second of 60 Hz refreshes without waiting on machine load.
+    # The two monitors share one simulation and each receives its own flakes.
+    rates = page.evaluate("""() => {
+      const F=PixelScenes, raf=window.requestAnimationFrame, timer=window.setTimeout;
+      const render=F.render, front=F.frontSnow;
+      let callback, paints, flakes;
+      host({t:'pause',on:true});
+      try {
+        window.requestAnimationFrame=fn=>{callback=fn;return 0};
+        window.setTimeout=fn=>{fn();return 0};
+        F.render=()=>{paints++};
+        F.frontSnow=(...args)=>{flakes++;front(...args)};
+        const simulate=(v,snow,weather)=>{
+          paints=flakes=0;sent.length=0;
+          scenePage.st.weather=weather;F.stepWeather(weather,10,0);
+          host({t:'fps',v,snow});
+          host({t:'pause',on:false});
+          const start=performance.now();
+          for(let i=0;i<60;i++)callback(start+i*1000/60);
+          host({t:'pause',on:true});
+          return [paints/2,flakes/2,sent.filter(m=>m.t==='snowFrame'&&m.data).length/2];
+        };
+        return [simulate(8,60,'storm'),simulate(15,15,'storm')];
+      }finally{
+        F.render=render;F.frontSnow=front;window.requestAnimationFrame=raf;window.setTimeout=timer;
+        host({t:'fps',v:30,snow:30});host({t:'pause',on:false});
+      }
+    }""")
+    assert rates[0][:2] == [8, 60] and rates[0][2] >= 59, rates
+    assert rates[1][:2] == [15, 30] and rates[1][2] >= 29, rates
     page.evaluate("""() => {
       host({t:'snowScreens',displays:[false,true]});
       scenePage.st.weather='clear';

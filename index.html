@@ -191,6 +191,7 @@ const satellite=window!==window.top&&location.search.includes('satellite');
 const cpu=WP&&new URLSearchParams(location.search).has('cpu');
 const HOST=WP&&!satellite&&window.chrome&&window.chrome.webview||null;let controls=false;
 const clock=HOST?window.createDesktopClock(HOST):null;
+let snowFPS=Math.max(30,FPS);
 let mode='span',target=0,other='glasswater',displayCount=1,snowMode='off';
 // when the page runs inside a frame (an embed), links point here instead of the frame's address
 const SHARE_URL=document.documentElement.dataset.share||'';
@@ -354,7 +355,7 @@ function syncOther(){
   if(!companion)return;
   const hidden=!controls&&visible?.[companion.index]===false;
   const snow=!controls&&!!snowScreens[companion.index];
-  const hash=otherHash(),state=JSON.stringify([held||(hidden&&!snow),FPS,st.paused,snowMode,snow,hidden]);
+  const hash=otherHash(),state=JSON.stringify([held||(hidden&&!snow),FPS,st.paused,snowMode,snow,hidden,snowFPS]);
   if(hash===otherKey&&state===otherState)return;
   companion.contentWindow.postMessage({t:'sync',hash:hash!==otherKey?hash:null,flags:JSON.parse(state)},'*');
   otherKey=hash;otherState=state;
@@ -395,6 +396,7 @@ function snowOutput(m,left,top,sx,sy){
 function setSnowScreens(displays){
   snowScreens=displays;
   for(const v of views)for(const out of v.outputs)out.previous=null;
+  restartLoop();
   syncOther();
 }
 let alignment={gap:0,drop:0,height:340,left:0,leftDrop:0},pair=false,editingLeft=false;
@@ -485,14 +487,14 @@ if(HOST){
   $('alignReset').onclick=()=>setAlignment({...alignment,gap:0,drop:0,left:0,leftDrop:0},true);
   $('guideToggle').onclick=()=>showGuides($('guides').hidden);
 }
-function drawViews(){
+function drawViews(paint=true){
   for(const v of views){
     let external=false;
     if(!controls&&snowMode!=='off')for(const out of v.outputs){
       if(!snowScreens[out.index])continue;
       out.send(v);external=true;
     }
-    if(!controls&&v.outputs.every(out=>visible?.[out.index]===false))continue;
+    if(!paint||(!controls&&v.outputs.every(out=>visible?.[out.index]===false)))continue;
     const {ctx,sc,x,y}=v;
     const origin=y-v.extra;
     ctx.setTransform(1,0,0,1,-x*sc,-origin*sc);
@@ -602,24 +604,39 @@ function rebuild(){
   },30)
 }
 
-let last=performance.now(),hashT=0,due=0,held=false,raf=0,wakeFrame=0;
-function schedule(){
+let last=performance.now(),hashT=0,due=0,paintDue=0,held=false,raf=0,wakeFrame=0;
+function hasOverlay(){
+  return !controls&&snowMode!=='off'&&views.some(v=>v.outputs.some(out=>snowScreens[out.index]));
+}
+function animationRate(){
+  // Only run fast for live flakes on this page's own eligible monitors.
+  return FPS&&snowFPS>FPS&&(snowMode==='always'||F.E.wv.snow>.0003)&&hasOverlay()?snowFPS:FPS;
+}
+function schedule(rate){
   // Avoid polling every monitor refresh at the obscured rate.
-  const wait=FPS && FPS<=30 ? due-performance.now()-12 : 0;
+  const wait=rate&&rate<=30 ? due-performance.now()-12 : 0;
   if(wait>5)wakeFrame=setTimeout(()=>{raf=requestAnimationFrame(loop)},wait);
   else raf=requestAnimationFrame(loop)
 }
+function nextTick(now,target,interval){
+  return target&&now-target<interval ? target+interval : now+interval;
+}
 function loop(now){
   if(held)return;
-  const iv=FPS?1000/FPS:0;
-  if(!FPS||now>=due-Math.min(4,iv*.3)){
-    due=due && now-due<iv ? due+iv : now+iv;
-    try{frame(now)}catch(e){console.error(e)}
+  const rate=animationRate(),iv=rate?1000/rate:0;
+  if(!rate||now>=due-Math.min(4,iv*.3)){
+    due=nextTick(now,due,iv);
+    // Keep weather and particles on the fast clock. Expensive canvas work
+    // (including water and palette conversion) has its own slower deadline.
+    const paint=rate===FPS||now>=paintDue-4;
+    if(paint)paintDue=FPS?nextTick(now,paintDue,1000/FPS):0;
+    try{frame(now,paint)}catch(e){console.error(e)}
+    if(animationRate()>rate)due=0;
   }
-  schedule()
+  schedule(rate)
 }
 function restartLoop(){
-  clearTimeout(wakeFrame);cancelAnimationFrame(raf);due=0;
+  clearTimeout(wakeFrame);cancelAnimationFrame(raf);due=paintDue=0;
   if(!held)raf=requestAnimationFrame(loop)
 }
 function hold(on){
@@ -628,11 +645,13 @@ function hold(on){
   if(!held){last=performance.now();currentKey='';real=null}
   restartLoop()
 }
-function frame(now){if(pendingBuild)return;const dt=Math.max(0,Math.min(FPS?Math.max(.1,1.5/FPS):.1,(now-last)/1000));last=now;let dtH=0;
+function frame(now,paint=true){if(pendingBuild)return;const dt=Math.max(0,Math.min(FPS?Math.max(.1,1.5/FPS):.1,(now-last)/1000));last=now;let dtH=0;
   if(st.mode==='real'){if(!real||now-realAt>1000){real=F.sunNow();realAt=now}const h=F.realToNominal(real);dtH=dt/3600;st.hour=h}
   else if(st.mode==='cycle'&&!st.paused){dtH=dt*24/(+st.len*60);st.hour=(st.hour+dtH)%24}
   else dtH=dt/20;
-  tendKeys();F.E.hour=st.hour;F.stepWeather(st.weather,dt,dtH,st.opt);F.update(dt,st.cam,!controls&&snowMode==='always'&&snowScreens.some(Boolean));drawViews();
+  tendKeys();F.E.hour=st.hour;F.stepWeather(st.weather,dt,dtH,st.opt);F.update(dt,st.cam,snowMode==='always'&&hasOverlay());
+  drawViews(paint);
+  if(!paint)return;
   if($('save').disabled)$('save').disabled=false;
   if(!hashT||now-hashT>(panel.hidden?2000:100)){hashT=now;
     $('hour').value=Math.round(st.hour*60)%1440;
@@ -719,14 +738,15 @@ if(WP){const host=HOST;
     else if(m.t==='visible'){visible=m.displays;syncOther()}
     else if(m.t==='panel'){controls=!!m.on;syncOther();document.body.classList.toggle('controls',controls);if(m.cfg)wpCfg(m.cfg);setPanel(controls);if(controls){wake();$('hour').focus()}}
     else if(m.t==='cfg')wpCfg(m.cfg);
-    else if(m.t==='pause')hold(m.on);else if(m.t==='fps'){FPS=Math.max(1,+m.v||0);restartLoop();syncOther()}else if(m.t==='scene'&&m.hash)selectScene(m.hash)});
+    else if(m.t==='pause')hold(m.on);else if(m.t==='fps'){FPS=Math.max(1,+m.v||0);snowFPS=Math.max(30,+m.snow||FPS);restartLoop();syncOther()}else if(m.t==='scene'&&m.hash)selectScene(m.hash)});
   if(satellite||host)addEventListener('message',e=>{
     const m=e.data||{};
     if(companion&&e.source===companion.contentWindow&&m.t==='snowFrame'&&!controls&&snowScreens[companion.index])
       HOST.postMessage({...m,index:companion.index});
     if(!satellite||e.source!==parent)return;
     if(m.t==='sync'){
-      const [pause,fps,paused,snow,active,hidden]=m.flags;
+      const [pause,fps,paused,snow,active,hidden,overlayFPS]=m.flags;
+      snowFPS=overlayFPS;
       st.paused=paused;snowMode=snow;visible=[!hidden];
       setSnowScreens([active]);
       if(m.hash)selectScene(m.hash);
