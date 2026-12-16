@@ -319,13 +319,14 @@ const waterWeather={
 function weatherFor(scene){
   return {...WX,...(scene.freezes?waterWeather:{}),...scene.weather};
 }
-let parts=[],spray=[];
+let parts=[],snowByLayer=[],spray=[];
 function setup(st){setPal(st.pal);buildGeometry(st);E.smoke=[];G.smokeE.forEach(e=>e.acc=Math.random());if(G.smokeE.length)for(let k=0;k<400;k++)stepSmoke(1/20,0);for(const n in K)delete K[n];E.mix=[];E.fl=null;E.sprayC=E.mistC=E.mistIm=null;E.cloudKey=E.mistKey=E.skyKey=E.fogKey='';E.fogC=null;
   E.cloudC=document.createElement('canvas');E.cloudC.width=G.CW;E.cloudC.height=G.HZ;
   if(G.mistB){E.mistC=document.createElement('canvas');E.mistC.width=G.MW;E.mistC.height=G.mistB.h}
   E.starC=document.createElement('canvas');E.starC.width=G.artWidth;E.starC.height=H+G.top;E.lastTw=-1;
   parts=[];[[1,8,14,0,360],[1,16,26,1,360],[2,30,48,1,150]].forEach((d,li)=>{const f=G.layers[G.snowLayers[li]].f,lw=G.artWidth+Math.ceil(CP*f)+2;
     for(let i=0;i<d[4]*G.artWidth/BASE_W*(H+G.top)/H;i++)parts.push({li,f,lw,x:Math.random()*lw,y:Math.random()*(H+2*G.top)-G.top,vy:d[1]+Math.random()*(d[2]-d[1]),amp:1+Math.random()*3,fr:.4+Math.random(),ph:Math.random()*6,z:d[0],c:d[3],on:Math.random(),kx:0,ky:0})});flurry=[];
+  snowByLayer=[0,1,2].map(li=>parts.filter(p=>p.li===li));
   spray=[];if(G.spray){const sp=G.spray;E.sprayC=document.createElement('canvas');E.sprayC.width=G.layers[sp.layer].L.w;E.sprayC.height=H;for(let i=0;i<sp.count;i++)spray.push(newSpray(true))}}
 function newSpray(any){const sp=G.spray;return{x:sp.x+(Math.random()-.5)*sp.spread,y:sp.y-(any?Math.random()*60:0),vx:(Math.random()-.5)*4,vy:-(4+Math.random()*7),r:2+Math.random()*4,life:any?Math.random():0,ttl:4+Math.random()*4}}
 // keys that are not built yet fall back to the nearest built one
@@ -479,16 +480,33 @@ function drawSky(ctx,sc,A,B,w,haze,fc){const fogF=haze*cl((haze-.12)/.25),key=A.
   ctx.imageSmoothingEnabled=false;ctx.drawImage(E.skyR,-G.side*sc,0,G.artWidth*sc,H*sc);
   if(G.top)ctx.drawImage(E.skyR,0,0,1,1,-G.side*sc,-G.top*sc,G.artWidth*sc,G.top*sc)}
 function off(f){return CP*f*(.5-.5*Math.cos(E.camT*2*Math.PI/70))}
-function update(dt,cam){E.time+=dt;if(cam!=='still')E.camT+=dt;const wv=E.wv;stepSmoke(dt,wv.wind);
+function update(dt,cam,alwaysSnow=false){E.time+=dt;if(cam!=='still')E.camT+=dt;const wv=E.wv;stepSmoke(dt,wv.wind);
   if(G.CW){E.cloudX=(E.cloudX+dt*(1.6+wv.wind*.05))%G.CW;if(G.MW)E.mistX=(E.mistX+dt*(2.4+wv.wind*.02))%G.MW}
   TOUCH.on-=dt;const tk=Math.exp(-2.2*dt);
-  if(wv.snow>0.0001)for(const p of parts){p.y+=p.vy*dt*(1+wv.wind/120);p.x+=(wv.wind*(.5+p.li*.4)+Math.sin(E.time*p.fr+p.ph)*p.amp)*dt;
+  if(wv.snow>0.0001||alwaysSnow)for(const p of (wv.snow>0.0001?parts:snowByLayer[2])){p.y+=p.vy*dt*(1+wv.wind/120);p.x+=(wv.wind*(.5+p.li*.4)+Math.sin(E.time*p.fr+p.ph)*p.amp)*dt;
     if(TOUCH.on>0)push(p,p.x-G.side-off(p.f),p.y,dt);if(p.kx||p.ky){p.x+=p.kx*dt;p.y+=p.ky*dt;p.kx*=tk;p.ky*=tk;if(Math.abs(p.kx)+Math.abs(p.ky)<.5)p.kx=p.ky=0;if(p.y<-4-G.top)p.y+=H+G.top}
     if(p.y>=H+G.top){p.y-=H+2*G.top+2;p.x=Math.random()*p.lw}p.x=((p.x%p.lw)+p.lw)%p.lw}
   stepFlurry(dt,wv.wind);
   for(let i=0;i<spray.length;i++){const s=spray[i];s.life+=dt/s.ttl;s.x+=s.vx*dt+Math.sin(E.time*.7+i)*dt*3;s.y+=s.vy*dt;if(s.life>=1)spray[i]=newSpray(false)}}
+// Use one projection for the canvas and the native click-through layer.
+// Both receive the same pixel positions, including cursor impulses and camera pan.
+function drawSnow(ctx,li,sc,glide,dom,n){
+  if(n<=0.0001)return;
+  ctx.fillStyle=PAL.css[li?dom.snow0:dom.snow1];
+  const pan=off(G.layers[G.snowLayers[li]].f);
+  for(const p of snowByLayer[li]){
+    if(p.on>n)continue;
+    const x=p.x-G.side-pan;
+    if(glide)ctx.fillRect(Math.round(x*sc),Math.round(p.y*sc),p.z*sc,p.z*sc);
+    else ctx.fillRect(Math.floor(x)*sc,Math.floor(p.y)*sc,p.z*sc,p.z*sc);
+  }
+}
+function frontSnow(ctx,sc,glide,minimum){
+  const {A,B,lv}=blend();
+  if(A)drawSnow(ctx,2,sc,glide,lv>8?B:A,Math.max(minimum,E.wv.snow/3));
+}
 // glide: the camera pan moves in screen pixels; otherwise in whole art pixels. Sky, clouds, mist, sun and moon always glide.
-function render(ctx,sc,cam,glide=true,viewX=0,viewY=0,software=null){if(!G.layers)return;const bl=blend();if(!bl.A)return;const {A,B,lv}=bl,dom=lv>8?B:A,wv=E.wv,t=E.time;
+function render(ctx,sc,cam,glide=true,viewX=0,viewY=0,software=null,externalSnow=false){if(!G.layers)return;const bl=blend();if(!bl.A)return;const {A,B,lv}=bl,dom=lv>8?B:A,wv=E.wv,t=E.time;
   const pos=f=>{const o=off(f);return glide?Math.round(o*sc):Math.round(o)*sc};
   ctx.imageSmoothingEnabled=false;
   const draw=(c,f,y=0,left=0)=>ctx.drawImage(c,-pos(f)-left*sc,y*sc,c.width*sc,c.height*sc);
@@ -537,12 +555,9 @@ function render(ctx,sc,cam,glide=true,viewX=0,viewY=0,software=null){if(!G.layer
       wrap(E.fogC,E.mistX+off(.2),G.mistB.center-55+19*(1-wv.fog));
       ctx.globalAlpha=1;
     }
-    const li=G.snowLayers.indexOf(j),n=wv.snow/3;
-    if(li>=0&&n>0.0001){
-      ctx.fillStyle=PAL.css[li?dom.snow0:dom.snow1];const pan=off(o.f);
-      for(const p of parts){if(p.li!==li||p.on>n)continue;
-      const x=p.x-G.side-pan;
-      if(glide)ctx.fillRect(Math.round(x*sc),Math.round(p.y*sc),p.z*sc,p.z*sc);else ctx.fillRect(Math.floor(x)*sc,Math.floor(p.y)*sc,p.z*sc,p.z*sc)}}});
+    const li=G.snowLayers.indexOf(j);
+    if(li>=0&&!(externalSnow&&li===2))drawSnow(ctx,li,sc,glide,dom,wv.snow/3);
+  });
   drawFlurry(ctx,sc,dom)}
 
 // ---------- touch (wallpaper mode): the cursor stirs the falling snow, a click throws up a flurry ----------
@@ -631,6 +646,6 @@ function sunNow(d=new Date(),pl=PLACE){const f=new Intl.DateTimeFormat('en-US',{
 function realToNominal(r){const {now,rise,noon,set}=r;if(now>=rise&&now<=set)return now<=noon?RISE+(now-rise)/(noon-rise)*(NOON-RISE):NOON+(now-noon)/(set-noon)*(SET-NOON);
   const rr=now<rise?now+24:now;return (SET+(rr-set)/(rise+24-set)*(RISE+24-SET))%24}
 
-window.PixelScenes={get W(){return W},H,S,PALS,KEYS,WX,E,G,SCENES,PLACE,register,setup,makeKey,missingKeys,update,render,stepWeather,sunNow,realToNominal,pairAt,WAUTO,weatherFor,KDEF,stir,flurry:flurryAt,dropKey,
+window.PixelScenes={get W(){return W},H,S,PALS,KEYS,WX,E,G,SCENES,PLACE,register,setup,makeKey,missingKeys,update,render,frontSnow,stepWeather,sunNow,realToNominal,pairAt,WAUTO,weatherFor,KDEF,stir,flurry:flurryAt,dropKey,
   palette:()=>PAL,keyName:()=>{const p=anchorAt(((E.hour%24)+24)%24);return p.w<.5?KEYS[p.a].n:KEYS[p.b].n}};
 })();

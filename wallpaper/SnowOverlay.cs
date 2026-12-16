@@ -1,51 +1,68 @@
 using System;
-using System.Collections.Generic;
 using System.Drawing;
 using System.Windows.Forms;
 
 namespace PixelWallpaper
 {
-    // One non-activating, click-through layer per eligible monitor. No WebView,
-    // frame copies or animation timer when foreground snow is switched off.
+    // The page owns the simulation. Each eligible display gets a click-through
+    // window only while it has flakes to draw, with no independent timer.
     sealed class SnowOverlay
     {
-        readonly Dictionary<Rectangle, Flakes> windows = new Dictionary<Rectangle, Flakes>();
-        readonly int[] levels = new int[2];
-
-        public void SetLevels(int a, int b)
-        {
-            levels[0] = Math.Max(0, Math.Min(100, a));
-            levels[1] = Math.Max(0, Math.Min(100, b));
-        }
+        Rectangle[] displays = new Rectangle[0], areas = new Rectangle[0];
+        Flakes[] windows = new Flakes[0];
+        public bool[] Active = new bool[0];
+        public bool Any { get { return Array.IndexOf(Active, true) >= 0; } }
 
         public void Clear()
         {
-            foreach (var flakes in windows.Values) flakes.Dispose();
-            windows.Clear();
+            foreach (var layer in windows) if (layer != null) layer.Dispose();
+            windows = new Flakes[0];
+            Active = new bool[0];
         }
 
-        public void Update(Rectangle[] displays, string mode, bool suspended)
+        public bool Update(Rectangle[] screens)
         {
-            if (suspended || mode == "off") { Clear(); return; }
-            var keep = new HashSet<Rectangle>();
-            for (int i = 0; i < displays.Length; i++)
+            bool changed = screens.Length != windows.Length;
+            if (changed)
             {
-                int level = mode == "always" ? 55 : levels[Math.Min(i, 1)];
-                if (level == 0) continue;
-                var area = Screen.FromRectangle(displays[i]).WorkingArea;
-                if (Covered(area)) continue;
-                keep.Add(area);
-                Flakes layer;
-                if (!windows.TryGetValue(area, out layer))
-                {
-                    layer = new Flakes(area);
-                    windows.Add(area, layer);
-                    layer.Show();
-                }
-                layer.Level = level;
+                Clear();
+                windows = new Flakes[screens.Length];
+                areas = new Rectangle[screens.Length];
+                Active = new bool[screens.Length];
             }
-            foreach (var r in new List<Rectangle>(windows.Keys))
-                if (!keep.Contains(r)) { windows[r].Dispose(); windows.Remove(r); }
+            for (int i = 0; i < screens.Length; i++)
+            {
+                var area = Screen.FromRectangle(screens[i]).WorkingArea;
+                bool active = !Covered(area);
+                if (active == Active[i] && area == areas[i] && i < displays.Length && displays[i] == screens[i]) continue;
+                if (windows[i] != null) windows[i].Dispose();
+                windows[i] = null;
+                areas[i] = area;
+                Active[i] = active;
+                changed = true;
+            }
+            displays = screens;
+            return changed;
+        }
+
+        public void Frame(int index, int w, int h, int rgb, string data)
+        {
+            if (index < 0 || index >= Active.Length || !Active[index] ||
+                w < 1 || h < 1 || w > 128 || h > 128 || rgb < 0 || rgb > 0xffffff ||
+                data == null || data.Length > 16384) return;
+            var layer = windows[index];
+            if (data.Length == 0)
+            {
+                if (layer != null) layer.Dispose();
+                windows[index] = null;
+                return;
+            }
+            byte[] points;
+            try { points = Convert.FromBase64String(data); } catch (FormatException) { return; }
+            if (points.Length == 0 || points.Length % 4 != 0) return;
+            if (layer == null) windows[index] = layer = new Flakes(areas[index]);
+            layer.Draw(points, w, h, rgb, displays[index].X - areas[index].X, displays[index].Y - areas[index].Y);
+            if (!layer.Visible) layer.Show();
         }
 
         static bool Covered(Rectangle area)
@@ -69,14 +86,8 @@ namespace PixelWallpaper
 
         sealed class Flakes : Form
         {
-            struct Flake { public double X, Y, Speed, Phase; public int Size; }
-            readonly Flake[] particles;
-            readonly Timer timer = new Timer { Interval = 40 };
-            readonly Random random = new Random();
-            readonly SolidBrush light = new SolidBrush(Color.FromArgb(239, 247, 255));
-            readonly SolidBrush shade = new SolidBrush(Color.FromArgb(175, 202, 229));
-            int count, last;
-            public int Level;
+            Rectangle[] particles = new Rectangle[0];
+            readonly SolidBrush ink = new SolidBrush(Color.White);
 
             public Flakes(Rectangle area)
             {
@@ -87,13 +98,6 @@ namespace PixelWallpaper
                 TopMost = true;
                 BackColor = TransparencyKey = Color.Magenta;
                 Enabled = false;
-                particles = new Flake[Math.Min(300, Math.Max(80, area.Width * area.Height / 14000))];
-                for (int i = 0; i < particles.Length; i++)
-                    particles[i] = new Flake { X = random.Next(area.Width), Y = random.Next(area.Height),
-                        Size = random.Next(2, 6), Speed = 35 + random.Next(90), Phase = random.NextDouble() * 6.28 };
-                last = Environment.TickCount;
-                timer.Tick += Step;
-                timer.Start();
             }
 
             protected override bool ShowWithoutActivation { get { return true; } }
@@ -107,40 +111,34 @@ namespace PixelWallpaper
                 }
             }
 
-            void Step(object sender, EventArgs e)
+            public void Draw(byte[] points, int w, int h, int rgb, int dx, int dy)
             {
-                int now = Environment.TickCount;
-                double dt = Math.Min(.12, unchecked((uint)(now - last)) * .001);
-                last = now;
-                int next = particles.Length * Level / 100;
-                // Redraw just the flakes and their previous locations.
-                for (int i = 0; i < Math.Max(count, next); i++)
+                int count = points.Length / 4;
+                Color color = Color.FromArgb(unchecked((int)0xff000000) | rgb);
+                bool recolor = color != ink.Color;
+                if (recolor) ink.Color = color;
+                // Repaint only changed rectangles, including the old footprints.
+                for (int i = count; i < particles.Length; i++) Invalidate(particles[i]);
+                if (particles.Length != count) Array.Resize(ref particles, count);
+                for (int i = 0; i < count; i++)
                 {
-                    var f = particles[i];
-                    if (i < count) Invalidate(new Rectangle((int)f.X, (int)f.Y, f.Size, f.Size));
-                    if (i >= next) continue;
-                    f.X += (14 + Math.Sin(now * .001 + f.Phase) * 20) * dt;
-                    f.Y += f.Speed * dt;
-                    if (f.Y >= Height) { f.Y = -f.Size; f.X = random.Next(Width); }
-                    if (f.X >= Width) f.X -= Width;
-                    particles[i] = f;
-                    Invalidate(new Rectangle((int)f.X, (int)f.Y, f.Size, f.Size));
+                    var next = new Rectangle(BitConverter.ToInt16(points, 4*i) + dx,
+                        BitConverter.ToInt16(points, 4*i+2) + dy, w, h);
+                    if (next == particles[i] && !recolor) continue;
+                    if (!particles[i].IsEmpty) Invalidate(particles[i]);
+                    particles[i] = next;
+                    Invalidate(next);
                 }
-                count = next;
             }
 
             protected override void OnPaint(PaintEventArgs e)
             {
-                for (int i = 0; i < count; i++)
-                {
-                    var f = particles[i];
-                    e.Graphics.FillRectangle(f.Size > 3 ? light : shade, (int)f.X, (int)f.Y, f.Size, f.Size);
-                }
+                if (particles.Length > 0) e.Graphics.FillRectangles(ink, particles);
             }
 
             protected override void Dispose(bool disposing)
             {
-                if (disposing) { timer.Dispose(); light.Dispose(); shade.Dispose(); }
+                if (disposing) ink.Dispose();
                 base.Dispose(disposing);
             }
         }

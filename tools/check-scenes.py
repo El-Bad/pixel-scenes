@@ -30,6 +30,57 @@ def check_desktop(page):
         c[1].getContext('2d').getImageData(500,30,1,1).data[3]===255 &&
         c[4].getContext('2d').getImageData(500,30,1,1).data[3]===255
     }""")
+    # Force the far end of the transition and composite each native packet
+    # over the remaining canvas layers. It must reconstruct the ordinary
+    # scene pixel for pixel, including the physical gap and vertical drop.
+    page.evaluate("""() => {
+      host({...monitorLayout,snow:'weather'});
+      host({t:'panel',on:false});
+      host({t:'snowScreens',displays:[true,true]});
+      scenePage.st.weather='storm';
+      PixelScenes.stepWeather('storm',10,0);
+      sent.length=0;
+    }""")
+    page.wait_for_function("sent.filter(m=>m.t==='snowFrame'&&m.data).length>=6",timeout=5000)
+    assert page.evaluate("""() => {
+      const F=PixelScenes;
+      const render=external=>{
+        const canvas=document.createElement('canvas');
+        canvas.width=F.W;canvas.height=360;
+        const ctx=canvas.getContext('2d',{willReadFrequently:true});
+        F.render(ctx,1,'still',false,0,0,null,external);
+        return ctx;
+      };
+      const original=render(false), bytes=original.getImageData(0,0,F.W,360).data;
+      for(const [index,scale,x,y] of [[0,3,0,0],[1,4,675,-4]]){
+        const packets=sent.filter(m=>m.t==='snowFrame'&&m.index===index);
+        const {w,h,rgb,data}=packets.at(-1);
+        if(w!==2*scale || h!==w || packets.length<2 || packets.at(-2).data===data)return false;
+        const xy=new Int16Array(Uint8Array.from(atob(data),c=>c.charCodeAt(0)).buffer);
+        if(xy.length<80)return false;
+        const ctx=render(true);
+        ctx.fillStyle='#'+rgb.toString(16).padStart(6,'0');
+        for(let i=0;i<xy.length;i+=2){
+          if(xy[i]%scale || xy[i+1]%scale)return false;
+          ctx.fillRect(x+xy[i]/scale,y+xy[i+1]/scale,w/scale,h/scale);
+        }
+        const rebuilt=ctx.getImageData(0,0,F.W,360).data;
+        for(let j=Math.max(0,y);j<360+y;j++)
+          for(let i=x*4;i<Math.min(x+640,F.W)*4;i++)
+            if(bytes[j*F.W*4+i]!==rebuilt[j*F.W*4+i])return false;
+      }
+      return true;
+    }""")
+    page.evaluate("""() => {
+      host({t:'snowScreens',displays:[false,true]});
+      scenePage.st.weather='clear';
+      PixelScenes.stepWeather('clear',10,0);
+      sent.length=0;
+    }""")
+    page.wait_for_function("sent.some(m=>m.t==='snowFrame'&&m.index===1&&!m.data)",timeout=5000)
+    page.wait_for_timeout(180)
+    assert page.evaluate("sent.filter(m=>m.t==='snowFrame').length===1")
+    page.evaluate("host({t:'snowScreens',displays:[]});host({t:'panel',on:true})")
     assert '↔' in page.locator('[data-k=scene] [data-v=moonveil]').inner_text()
     page.locator('#moveLeft').click()
     page.locator('#gap').fill('10')
@@ -73,7 +124,14 @@ def check_desktop(page):
     assert page.locator('[data-mode=span]').is_disabled()
     other = page.locator('#stage iframe').element_handle().content_frame()
     other.wait_for_function("PixelScenes.G.scene?.id==='silverthread' && PixelScenes.E.time>0")
-    page.evaluate("host({t:'visible',displays:[true,false]});host({t:'panel',on:false})")
+    page.evaluate("""() => {
+      sent.length=0;
+      host({t:'panel',on:false});
+      host({t:'snowScreens',displays:[true,true]});
+    }""")
+    page.wait_for_function("""[0,1].every(i=>new Set(sent.filter(m=>m.t==='snowFrame'&&m.index===i&&m.data)
+      .map(m=>m.data)).size>=2)""",timeout=5000)
+    page.evaluate("host({t:'snowScreens',displays:[]});host({t:'visible',displays:[true,false]})")
     page.wait_for_timeout(300)
     stopped = other.evaluate("PixelScenes.E.time")
     page.wait_for_timeout(220)

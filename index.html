@@ -288,7 +288,7 @@ function ui(){
 // rendering at whole-number scale, covering the screen
 const stage=$('stage'),cvs=$('cv');
 let monitors=[],views=[],layoutKey='',visible=null;
-let companion=null,otherKey='',otherState='',lastSnow='',otherSnow=0;
+let companion=null,otherKey='',otherState='',snowScreens=[];
 const isWide=()=>WP&&!satellite&&mode==='span'&&F.SCENES[st.scene].panorama;
 function displayUI(){
   $('displayGroup').hidden=displayCount<2;
@@ -320,7 +320,7 @@ if(HOST){
 }
 function positionOther(screen){
   if(!screen){
-    companion?.remove();companion=null;otherKey=otherState='';otherSnow=0;
+    companion?.remove();companion=null;otherKey=otherState='';
     return;
   }
   if(!companion){
@@ -345,19 +345,50 @@ function otherHash(){
 }
 function syncOther(){
   if(!companion)return;
-  const hash=otherHash(),state=JSON.stringify([held||(!controls&&visible?.[companion.index]===false),FPS,st.paused,snowMode]);
+  const hidden=!controls&&visible?.[companion.index]===false;
+  const snow=!controls&&!!snowScreens[companion.index];
+  const hash=otherHash(),state=JSON.stringify([held||(hidden&&!snow),FPS,st.paused,snowMode,snow,hidden]);
   if(hash===otherKey&&state===otherState)return;
   companion.contentWindow.postMessage({t:'sync',hash:hash!==otherKey?hash:null,flags:JSON.parse(state)},'*');
   otherKey=hash;otherState=state;
 }
-function reportSnow(){
-  if(snowMode!=='weather')return;
-  const a=Math.round(F.E.wv.snow*100/3),b=companion?otherSnow:a;
-  const key=a+'|'+b;
-  if(lastSnow===key)return;
-  lastSnow=key;
-  if(satellite)parent.postMessage({t:'snowLevel',a},'*');
-  else HOST?.postMessage({t:'snowLevel',a,b});
+// Only pass positions to monitors that can show foreground snow. The native
+// window clips these display-local pixels to its work area (excluding taskbars).
+function snowOutput(m,left,top,sx,sy){
+  return {index:m.index??0,points:null,previous:null,
+    fillRect(x,y,w,h){
+      this.width=Math.max(1,Math.round(w*this.rx));this.height=Math.max(1,Math.round(h*this.ry));
+      const px=Math.round(this.dx+x*this.rx),py=Math.round(this.dy+y*this.ry);
+      if(px>=m.width||py>=m.height||px+this.width<=0||py+this.height<=0)return;
+      if(this.count===this.points.length){
+        const more=new Int16Array(this.count*2);
+        more.set(this.points);this.points=more;
+      }
+      this.points[this.count++]=px;
+      this.points[this.count++]=py;
+    },
+    send(v){
+      if(!this.points)this.points=new Int16Array(512);
+      this.count=0;
+      this.rx=sx/v.sc;this.ry=sy/v.sc;
+      this.dx=left-m.x-v.x*sx;this.dy=top-m.y-v.y*sy;
+      this.width=this.height=1;
+      F.frontSnow(this,v.sc,st.cam==='glide',snowMode==='always' ? .55 : 0);
+      // Each (x,y) pair is four little-endian bytes. Never send a canvas.
+      const data=btoa(String.fromCharCode(...new Uint8Array(this.points.buffer,0,this.count*2)));
+      const rgb=this.count?parseInt(this.fillStyle.slice(1),16):0;
+      if(data===this.previous&&rgb===this.rgb)return;
+      this.previous=data;this.rgb=rgb;
+      const msg={t:'snowFrame',index:this.index,w:this.width,h:this.height,rgb,data};
+      if(satellite)parent.postMessage(msg,'*');
+      else HOST.postMessage(msg);
+    }
+  };
+}
+function setSnowScreens(displays){
+  snowScreens=displays;
+  for(const v of views)for(const out of v.outputs)out.previous=null;
+  syncOther();
 }
 let alignment={gap:0,drop:0,height:340,left:0,leftDrop:0},pair=false,editingLeft=false;
 function showGuides(on){
@@ -449,7 +480,12 @@ if(HOST){
 }
 function drawViews(){
   for(const v of views){
-    if(!controls&&visible?.[v.index]===false)continue;
+    let external=false;
+    if(!controls&&snowMode!=='off')for(const out of v.outputs){
+      if(!snowScreens[out.index])continue;
+      out.send(v);external=true;
+    }
+    if(!controls&&v.outputs.every(out=>visible?.[out.index]===false))continue;
     const {ctx,sc,x,y}=v;
     const origin=y-v.extra;
     ctx.setTransform(1,0,0,1,-x*sc,-origin*sc);
@@ -459,7 +495,7 @@ function drawViews(){
       front.clearRect(x,origin,v.span,H+v.extra);
       water.hidden=F.E.wv.ice===1;
     }
-    F.render(ctx,sc,st.cam,st.cam==='glide',x,origin,v.software);
+    F.render(ctx,sc,st.cam,st.cam==='glide',x,origin,v.software,external);
   }
 }
 function resize(){
@@ -504,9 +540,9 @@ function resize(){
     let software=null;
     const unit=scaled?m.width/(multiple?640:m.cols):scale,h=scaled?m.height:H*scale;
     const px=n=>n/dpr+'px';
+    const x0=scaled?m.x-left*unit:Math.round((bw-W*scale)/2),y0=scaled?m.y:Math.round((bh-h)/2);
     Object.assign(canvas.style,{
-      left:px(scaled?m.x-left*unit:Math.round((bw-W*scale)/2)),
-      top:px(scaled?m.y:Math.round((bh-h)/2)),
+      left:px(x0),top:px(y0),
       width:px(span*unit),height:px(h),
       clipPath:split?'inset(0 '+px(right*unit)+' 0 '+px(left*unit)+')':'none'
     });
@@ -522,7 +558,9 @@ function resize(){
       software={water,front:foreground.getContext('2d'),res:scale,h,top:parseFloat(canvas.style.top)};
     }
     const clip=split?px(right*unit)+' 0 '+px(left*unit):null;
-    return {canvas,ctx,software,sc:res,start:x,left,span,m,index:m.index,h,top:parseFloat(canvas.style.top),clip};
+    const targets=scaled||!row.length?[m]:row;
+    const outputs=targets.map(screen=>snowOutput(screen,x0,y0,unit,h/H));
+    return {canvas,ctx,software,sc:res,start:x,left,span,m,outputs,h,top:parseFloat(canvas.style.top),clip};
   });
   for(const v of old.slice(views.length))v.canvas.remove();
   alignViews();
@@ -585,8 +623,7 @@ function frame(now){if(pendingBuild)return;const dt=Math.max(0,Math.min(FPS?Math
   if(st.mode==='real'){if(!real||now-realAt>1000){real=F.sunNow();realAt=now}const h=F.realToNominal(real);dtH=dt/3600;st.hour=h}
   else if(st.mode==='cycle'&&!st.paused){dtH=dt*24/(+st.len*60);st.hour=(st.hour+dtH)%24}
   else dtH=dt/20;
-  tendKeys();F.E.hour=st.hour;F.stepWeather(st.weather,dt,dtH,st.opt);F.update(dt,st.cam);drawViews();
-  reportSnow();
+  tendKeys();F.E.hour=st.hour;F.stepWeather(st.weather,dt,dtH,st.opt);F.update(dt,st.cam,!controls&&snowMode==='always'&&snowScreens.some(Boolean));drawViews();
   if(!hashT||now-hashT>(panel.hidden?2000:100)){hashT=now;
     $('hour').value=Math.round(st.hour*60)%1440;
     if(st.mode==='real'&&real)$('clk').textContent=fmt(real.now),$('sub').textContent=`${F.PLACE.name} time. Sunrise ${fmt(real.rise)}, sunset ${fmt(real.set)}. ${F.keyName()}.`;
@@ -618,7 +655,7 @@ function wpCfg(c){$('wpgrp').style.display='';
   $('wpnote').textContent=`Press ${c.hotkey} or Esc to put the scene back behind your icons. Changes are kept.`}
 if(HOST){const set=(k,v)=>HOST.postMessage({t:'set',k,v});
   $('renderer').onchange=e=>set('cpu',e.target.value==='cpu');
-  $('snowMode').onchange=e=>{snowMode=e.target.value;lastSnow='';syncOther();set('snow',snowMode)};
+  $('snowMode').onchange=e=>{snowMode=e.target.value;syncOther();set('snow',snowMode)};
   $('wpfps').addEventListener('click',e=>{const b=e.target.closest('button');if(b)set('fps',+b.dataset.f)});
   $('wpint').addEventListener('click',e=>set('interactive',e.currentTarget.getAttribute('aria-pressed')!=='true'));
   $('wpcov').addEventListener('click',e=>set('cover',e.currentTarget.getAttribute('aria-pressed')!=='true'));
@@ -647,7 +684,7 @@ if(WP){const host=HOST;
       monitors=m.monitors||[];visible=null;
       mode=m.mode||'span';other=F.SCENES[m.other]?m.other:'glasswater';
       target=m.target||0;displayCount=m.count||monitors.length;
-      snowMode=m.snow||'off';lastSnow='';
+      snowMode=m.snow||'off';
       $('screenTarget').replaceChildren();
       for(let i=0;i<displayCount;i++)$('screenTarget').add(new Option(displayCount===2?(i?'Right monitor':'Left monitor'):'Display '+(i+1),i));
       $('screenTarget').value=target;
@@ -661,17 +698,20 @@ if(WP){const host=HOST;
       panel.style.top=px(m.top);tog.style.bottom=px(m.bottom);
       panel.style.bottom=px(m.bottom+60);
     }
+    else if(m.t==='snowScreens')setSnowScreens(m.displays);
     else if(m.t==='visible'){visible=m.displays;syncOther()}
     else if(m.t==='panel'){controls=!!m.on;syncOther();document.body.classList.toggle('controls',controls);if(m.cfg)wpCfg(m.cfg);setPanel(controls);if(controls){wake();$('hour').focus()}}
     else if(m.t==='cfg')wpCfg(m.cfg);
     else if(m.t==='pause')hold(m.on);else if(m.t==='fps'){FPS=Math.max(1,+m.v||0);restartLoop();syncOther()}else if(m.t==='scene'&&m.hash)selectScene(m.hash)});
   if(satellite||host)addEventListener('message',e=>{
     const m=e.data||{};
-    if(companion&&e.source===companion.contentWindow&&m.t==='snowLevel'){otherSnow=m.a;reportSnow()}
+    if(companion&&e.source===companion.contentWindow&&m.t==='snowFrame'&&!controls&&snowScreens[companion.index])
+      HOST.postMessage({...m,index:companion.index});
     if(!satellite||e.source!==parent)return;
     if(m.t==='sync'){
-      const [pause,fps,paused,snow]=m.flags;
-      st.paused=paused;snowMode=snow;
+      const [pause,fps,paused,snow,active,hidden]=m.flags;
+      st.paused=paused;snowMode=snow;visible=[!hidden];
+      setSnowScreens([active]);
       if(m.hash)selectScene(m.hash);
       if(fps!==FPS){FPS=fps;restartLoop()}
       hold(pause);

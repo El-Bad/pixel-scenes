@@ -262,7 +262,7 @@ namespace PixelWallpaper
         }
 
         // ---------- pausing ----------
-        bool Hidden { get { return S.PauseWhenCovered && shown <= 0; } }
+        bool Hidden { get { return S.PauseWhenCovered && shown <= 0 && !snow.Any; } }
         bool Open { get { return wall != null && wall.ControlsOpen; } }
         bool Paused { get { return locked || (!Open && (userPaused || Hidden)); } }
         // under a third of the desktop in view: draw at the low rate
@@ -270,12 +270,14 @@ namespace PixelWallpaper
 
         void Watch()
         {
-            if (wall != null && wall.Ready)
-                snow.Update(wall.Displays, S.Snow, locked || userPaused || Open);
             if (Open) return;
             if (wall != null && !wall.Attached()) { App.Log("Lost the desktop window, attaching again"); Reattach(); return; }
             if (userPaused || locked) return;
             if (wall == null || !wall.Ready) return;
+            // Tiled windows can obscure the desktop while still showing snow.
+            // Skip the hidden canvases and advance just the animation at the low rate.
+            bool snowChanged = S.Snow != "off" && snow.Update(wall.Displays);
+            if (snowChanged || (!applied && snow.Any)) SendSnowScreens();
             // Ignore gaps. A visible smaller display still gets full fps.
             // Skip rendering a completely covered view of a panorama.
             double v = 0;
@@ -288,9 +290,14 @@ namespace PixelWallpaper
                 wall.VisibleDisplays[i] = visible;
                 v = Math.Max(v, part);
             }
-            if (changed && wall.Displays.Length > 1)
+            if (changed)
                 wall.Post(new JavaScriptSerializer().Serialize(new { t = "visible", displays = wall.VisibleDisplays }));
-            if (v != shown) { shown = v; Apply(); }
+            if (v != shown || snowChanged) { shown = v; Apply(); }
+        }
+
+        void SendSnowScreens()
+        {
+            wall.Post(new JavaScriptSerializer().Serialize(new { t = "snowScreens", displays = snow.Active }));
         }
 
         void OnSession(object sender, SessionSwitchEventArgs e)
@@ -320,8 +327,12 @@ namespace PixelWallpaper
         int lastRate;
         public void Apply()
         {
+            if ((locked || userPaused || Open || S.Snow == "off") && snow.Active.Length > 0)
+            {
+                snow.Clear();
+                if (wall != null) SendSnowScreens();
+            }
             bool p = Paused;
-            if (locked || userPaused || Open || S.Snow == "off") snow.Clear();
             SetHook(S.Interactive && !p && !Open && wall != null && wall.Ready);
             int rate = Rate;
             tray.Text = userPaused ? "Pixel Scenes: paused" : locked ? "Pixel Scenes: paused while locked" : Hidden ? "Pixel Scenes: resting, the desktop is hidden"
@@ -403,8 +414,10 @@ namespace PixelWallpaper
             }
             else if (t == "clock" && Open && m.ContainsKey("v") && m["v"] is Dictionary<string, object> && json.Length < 950)
                 S.Clock = new JavaScriptSerializer().Serialize(m["v"]);
-            else if (t == "snowLevel" && m.ContainsKey("a") && m["a"] is int && m.ContainsKey("b") && m["b"] is int)
-                snow.SetLevels((int)m["a"], (int)m["b"]);
+            else if (t == "snowFrame" && m.ContainsKey("index") && m["index"] is int &&
+                m.ContainsKey("w") && m["w"] is int && m.ContainsKey("h") && m["h"] is int &&
+                m.ContainsKey("rgb") && m["rgb"] is int && m.ContainsKey("data"))
+                snow.Frame((int)m["index"], (int)m["w"], (int)m["h"], (int)m["rgb"], m["data"] as string);
             else if (t == "display" && Open && m.ContainsKey("mode") && Settings.ValidMode(m["mode"] as string)
                 && m.ContainsKey("target") && m["target"] is int && m.ContainsKey("other") && Settings.ValidSceneId(m["other"] as string))
             {
