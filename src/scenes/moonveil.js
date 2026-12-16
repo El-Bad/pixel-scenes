@@ -19,6 +19,15 @@ PixelScenes.register({
     const valley = (x, center) => max(0, center - x, x - center - extra);
     const peaks = S.indexedLayer(.04), woods = S.indexedLayer(.09), shore = S.indexedLayer(.2);
     const islands = S.indexedLayer(.48), frame = S.indexedLayer(.94, headroom);
+    // Give the nearest layers their full paint area before drawing a single
+    // branch. Padding a clipped tree afterwards leaves a vertical cut at x=0.
+    const frameWidth = frame.w;
+    if (side) for (const l of [islands, frame]) {
+      l.left = side;
+      l.bottom = l === frame ? headroom : 0;
+      l.w += 2 * side;
+      l.mat = new Uint8Array(l.w * (H + l.top + l.bottom));
+    }
     const lights = [];
 
     // Parallel ramps: deepest shadow to snow, distant crags to alpenglow,
@@ -288,9 +297,9 @@ PixelScenes.register({
     }
 
     // Two overlapping banks frame the open water; keep the center quiet.
-    function bank(l, start, end, y, slope) {
+    function bank(l, start, end, y, slope, origin = start) {
       for (let x = start; x < end; x++) {
-        const top = round(y + (x - start) * slope + 11 * fbm(x / 50, y));
+        const top = round(y + (x - origin) * slope + 11 * fbm(x / 50, y));
         box(l, x, top, 1, H + (l.bottom || 0) - top, 3);
         box(l, x, top, 1, round(9 + 12 * vn(x / 31, y)), 5);
         box(l, x, top, 1, round(2 + 6 * vn(x / 15, y)), 7);
@@ -325,13 +334,13 @@ PixelScenes.register({
         oval(islands, bar + dx, y - 2, r - 2, 2, 7);
       }
     }
-    bank(frame, 0, 300, 274, .38);
-    bank(frame, east(376), frame.w, 368, -.33);
+    bank(frame, -side, 300, 274, .38, 0);
+    bank(frame, east(376), frameWidth + side, 368, -.33);
     for (const [x, y, h] of [[15,327,382],[52,317,255],[east(608),315,124],[east(665),311,353],[east(701),333,247]]) {
       fir(frame, x, y, h, 1, 5);
     }
     for (let j = 0; j < 42; j++) {
-      const x = rand(0, frame.w - extra - 1);
+      const x = rand(0, frameWidth - extra - 1);
       if (abs(x - 330) < 170) continue;
       const y = round(x < 330 ? 290 + x * .38 : 384 - (x - 376) * .33);
       rock(frame, x < 330 ? x : east(x), y - rand(0, 17), rand(12, 42), 36, 1, 7);
@@ -352,15 +361,13 @@ PixelScenes.register({
     // Extend both shores only after painting the original valley.
     // Reusing the same seed keeps every landmark fixed during calibration.
     if (artWidth > W) {
-      const edge = shore.w, end = frame.w;
-      for (const l of [shore, frame]) {
-        l.left = side;
-        l.bottom = l === frame ? headroom : 0;
-        const w = l.w + 2 * side, mat = new Uint8Array(w * (H + l.top + l.bottom));
-        for (let y = 0; y < H + l.top; y++)
-          mat.set(l.mat.subarray(y * l.w, (y + 1) * l.w), y * w + side);
-        l.w = w; l.mat = mat;
-      }
+      const edge = shore.w, end = frameWidth;
+      shore.left = side;
+      shore.w += 2 * side;
+      const expanded = new Uint8Array(shore.w * H);
+      for (let y = 0; y < H; y++)
+        expanded.set(shore.mat.subarray(y * edge, (y + 1) * edge), y * shore.w + side);
+      shore.mat = expanded;
       for (let x = -side; x < 0; x++) {
         const y = rim(x);
         box(shore, x, y, 1, lake - y, 2);
@@ -370,6 +377,16 @@ PixelScenes.register({
         const y = rim(x);
         fir(shore, x, y + 2, rand(20, 56), 2, 5);
         rock(shore, x, y, 28, lake - y, 2, 6);
+      }
+      // Continue the broken ledges from the falls through the exposed west
+      // face. Their rhythm follows the rim even on the widest calibration.
+      for (let tier = 1; tier <= 3; tier++) {
+        for (let x = -side - tier * 5; x < -6; x += rand(15, 24)) {
+          const y = rim(x) + tier * 27 + rand(-4, 5);
+          rock(shore, x, y, rand(18, 29), lake - y, rand(1, 3), 5);
+          for (let j = 0; j < 4; j++)
+            box(shore, x + rand(4, 17), y + 4, 1, rand(4, 15), j % 2 ? 5 : 6);
+        }
       }
       for (let x = edge; x < shore.w - side; x++) {
         box(shore, x, 184, 1, lake - 184, 2);
@@ -382,13 +399,15 @@ PixelScenes.register({
         const shade = frame.mat[(H + headroom - 1) * frame.w + x + side];
         if (shade) box(frame, x, H, 1, headroom, 3);
       }
-      bank(frame, -side, 0, 274 - .38 * side, .38);
       // Continue the same slopes where the 360-row art was cropped.
       bank(frame, 232, 400, 274 + 232 * .38, .38);
       bank(frame, east(236), east(405), 368 + 140 * .33, -.33);
-      bank(frame, end, frame.w - side, 368 - (end - east(376)) * .33, -.33);
       for (let x = -side; x < -24; x += rand(24, 41))
         fir(frame, x, 289 + round(x * .32), rand(147, 301), 1, 5);
+      for (let x = -side; x < 0; x += rand(26, 39)) {
+        const y = round(302 + x * .38);
+        rock(frame, x, y, rand(15, 31), 30, 2, 6);
+      }
       for (let x = -side; x < W + side + 70; x++) {
         const top = H + 3 + round(39 * cl(min(x, W - x) / 300) + 6 * vn(x / 60, 27));
         box(frame, x, top, 1, headroom, 4);
@@ -637,7 +656,7 @@ PixelScenes.register({
       layers: [peaks, woods, shore, islands, frame].map((L, i) => ({ L, f: L.f, fog: [1, .85, .5, .22, .04][i] })),
       mist: { layer: 1, y0: 145, h: 94, center: 191 }, fogLayer: 2,
       horizon: 154, lights,
-      art: { colors, sky, paint },
+      art: { colors, sky, paint, falls },
       ice: [
         { layer: 2, y0: 96, y1: lake, vertical: true, wet: m => m >= 14 && m <= 18, ramp: [15, 16, 17, 17, 18] },
         { layer: 2, y0: lake, y1: H + min(50, headroom), wet: () => true, ramp: [5, 6, 7, 7, 8] },

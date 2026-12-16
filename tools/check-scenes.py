@@ -30,6 +30,44 @@ def check_desktop(page):
         c[1].getContext('2d').getImageData(500,30,1,1).data[3]===255 &&
         c[4].getContext('2d').getImageData(500,30,1,1).data[3]===255
     }""")
+    # The old x=0 clip was visible when moving the left screen west.
+    # Check that the islands and front branches extend across it, then
+    # compare the same instant with and without the clock in the water.
+    assert page.evaluate("""() => {
+      const F=PixelScenes;
+      for(const j of [3,4]){
+        const l=F.G.layers[j].L;
+        if(!l.left)return false;
+        let across=0;
+        for(let y=0;y<360;y++){
+          const i=(y+l.top)*l.w+l.left;
+          if(l.mat[i-1]&&l.mat[i])across++;
+        }
+        if(across<4)return false;
+      }
+      const canvas=document.createElement('canvas'),front=document.createElement('canvas');
+      const water=document.createElement('canvas');
+      canvas.width=front.width=640;canvas.height=front.height=360;
+      const ctx=canvas.getContext('2d',{alpha:false,willReadFrequently:true});
+      const software={front:front.getContext('2d',{willReadFrequently:true}),water,res:3};
+      water.getContext('2d',{willReadFrequently:true});
+      const state={face:'ridge',depth:'near',reflect:true,glow:80,monitor:0,light:'lamp',
+        time:'07:34 PM',dateText:'',width:306,height:90,cx:1344,cy:498};
+      const view={outputs:[{index:0}],unit:3,x:-71,y:0,x0:0,y0:0,h:1080};
+      const draw=(reflect,depth='near',x=1344,y=498)=>{
+        const dial=clockArt.project({...state,reflect,depth,cx:x,cy:y},view,F);
+        ctx.setTransform(1,0,0,1,71,0);
+        const fg=software.front;fg.setTransform(1,0,0,1,71,0);
+        fg.clearRect(-71,0,640,360);
+        F.render(ctx,1,'still',false,-71,0,software,false,dial);
+        return [ctx,water.getContext('2d'),fg].map(g=>g.getImageData(0,0,g.canvas.width,g.canvas.height).data);
+      };
+      const different=(a,b)=>a.some((v,i)=>v!==b[i]);
+      const off=draw(false),on=draw(true);
+      if(different(off[0],on[0])||!different(off[1],on[1])||different(off[2],on[2]))return false;
+      const far=draw(true,'valley'),near=draw(true,'near',290,600),top=draw(true,'front',290,600);
+      return different(far[2],on[2])&&different(near[2],top[2]);
+    }""")
     # Force the far end of the transition and composite each native packet
     # over the remaining canvas layers. It must reconstruct the ordinary
     # scene pixel for pixel, including the physical gap and vertical drop.
@@ -153,7 +191,19 @@ def check_desktop(page):
     page.locator('#moveRight').click()
     assert page.locator('#gap').input_value() == '38'
     page.locator('[data-clock=on]').click()
-    page.locator('[data-clock=seconds]').click()
+    page.locator('[data-look=lamp]').click()
+    assert page.locator('#clockFace').input_value() == 'ridge'
+    assert page.locator('#clockDepth').input_value() == 'valley'
+    page.locator('[data-look=sky]').click()
+    assert page.locator('#clockFace').input_value() == 'signal'
+    page.locator('[data-look=falls]').click()
+    page.locator('#clockLight').select_option('ice')
+    page.locator('#clockDepth').select_option('front')
+    page.locator('[data-clock=reflect]').click()
+    assert page.evaluate("""sent.some(m=>m.t==='clock' && m.v.face==='summit' && m.v.light==='ice'
+        && m.v.depth==='front' && !m.v.reflect && m.v.seconds && m.v.date)""")
+    page.locator('[data-clock=reflect]').click()
+    page.locator('#clockReset').click()
     page.locator('#dateFormat').select_option('iso')
     assert re.fullmatch(r'\d{4}-\d\d-\d\d', page.locator('#clockDate').inner_text())
     assert page.locator('#clockTime').inner_text().count(':') == 2
@@ -406,7 +456,7 @@ def main():
           return count
         }""")
         assert not errors, errors
-        print(f"Passed {count} renders, weather rotations, freeze/thaw, all display modes, aligned snow, true palettes, clock edits, CPU water, presets and host controls.")
+        print(f"Passed {count} renders, weather rotations, freeze/thaw, all display modes, aligned snow, true palettes, clock depth and reflections, CPU water, presets and host controls.")
         browser.close()
 
 

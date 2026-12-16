@@ -32,10 +32,10 @@ input[type=range]{width:100%;accent-color:var(--acc);height:28px}
 .ticks{display:flex;justify-content:space-between;color:var(--mut);font:12px "Geist Mono",monospace;margin-top:-4px}
 .grp{display:grid;gap:8px;padding-top:14px;border-top:1px solid var(--line)}
 #stage iframe{position:absolute;border:0;pointer-events:none}
-#desktopClock{position:fixed;z-index:1;pointer-events:none;color:#fff8e7;text-shadow:0 2px 5px #0c1429,0 1px 20px #0c1429c0;line-height:1.1;font-weight:500;font-variant-numeric:tabular-nums;white-space:nowrap;text-align:center;padding:.24em .4em;user-select:none}
-#clockDate{display:block;font-size:.36em;margin-top:.2em;letter-spacing:.03em}
+#desktopClock{position:fixed;z-index:1;pointer-events:none;white-space:nowrap;user-select:none}
+#clockTime,#clockDate{position:absolute;opacity:0;left:0;top:0;font-size:10px}
 #clockGrip{display:none;position:absolute;bottom:0;right:0;width:20px;height:20px;border:solid #fff8e7;border-width:0 3px 3px 0;cursor:nwse-resize}
-.controls #desktopClock{pointer-events:auto;cursor:move;touch-action:none;outline:1px dashed #fff9;border-radius:6px;background:#1016243b}
+.controls #desktopClock{pointer-events:auto;cursor:move;touch-action:none;outline:1px dashed #fff6;border-radius:3px}
 .controls #clockGrip{display:block}
 #displayGroup label,#clockGroup label,#wpgrp label{display:flex;align-items:center;justify-content:space-between;gap:8px;font-size:14px}
 #panel select{background:#242424;color:var(--ink);border:1px solid #444;border-radius:7px;padding:6px 8px;max-width:210px}
@@ -122,7 +122,28 @@ button.o:disabled{opacity:.4;cursor:default;transform:none}.sw i{width:12px;heig
     <h2>Desktop clock</h2>
     <div class="row"><button class="o" type="button" data-clock="on">Show clock</button></div>
     <div id="clockOptions" hidden>
+      <div id="clockLooks" hidden>
+        <p class="note">Moonveil examples set the clock’s style, position and time format.</p>
+        <div class="row">
+          <button class="o" type="button" data-look="falls">Over the falls</button>
+          <button class="o" type="button" data-look="lamp">Lakeside</button>
+          <button class="o" type="button" data-look="sky">Northern sky</button>
+        </div>
+      </div>
       <div class="row"><button class="o" type="button" data-clock="seconds">Seconds</button><button class="o" type="button" data-clock="date">Date</button><button class="o" type="button" data-clock="h24">24-hour time</button></div>
+      <label>Pixel lettering <select id="clockFace">
+        <option value="summit">Summit · bold</option><option value="ridge">Ridge · fine</option><option value="signal">Signal · digital</option>
+      </select></label>
+      <label>Light <select id="clockLight">
+        <option value="auto">Follow the sky</option><option value="ice">Glacier blue</option><option value="lamp">Lantern gold</option>
+      </select></label>
+      <label for="clockGlow">Glow <output id="glowValue"></output></label>
+      <input id="clockGlow" type="range" min="0" max="100" step="5">
+      <label>Placement <select id="clockDepth">
+        <option value="valley">Beyond the treeline</option><option value="near">Behind foreground</option><option value="front">In front</option>
+      </select></label>
+      <div class="row"><button class="o" type="button" data-clock="reflect">Reflect in water</button></div>
+      <p class="note">Place the clock above open water to see its reflection. Ice and foreground scenery can hide it.</p>
       <label>Date format <select id="dateFormat">
         <option value="short">Tue, Dec 15, 2026</option><option value="long">Tuesday, December 15</option>
         <option value="iso">2026-12-15</option><option value="day">15/12/2026</option><option value="us">12/15/2026</option>
@@ -157,6 +178,7 @@ button.o:disabled{opacity:.4;cursor:default;transform:none}.sw i{width:12px;heig
     <p class="note" id="note" aria-live="polite"></p>
   </div>
 </aside>
+<script src="src/clock-art.js"></script>
 <script src="src/desktop-clock.js"></script>
 <script src="src/palettes.js"></script>
 <script src="src/engine.js"></script>
@@ -190,7 +212,8 @@ if(WP)document.body.classList.add('wallpaper');
 const satellite=window!==window.top&&location.search.includes('satellite');
 const cpu=WP&&new URLSearchParams(location.search).has('cpu');
 const HOST=WP&&!satellite&&window.chrome&&window.chrome.webview||null;let controls=false;
-const clock=HOST?window.createDesktopClock(HOST):null;
+let clockState=null;
+const clock=HOST?window.createDesktopClock(HOST,state=>{clockState=state;syncOther()}):null;
 let snowFPS=Math.max(30,FPS);
 let mode='span',target=0,other='glasswater',displayCount=1,snowMode='off';
 // when the page runs inside a frame (an embed), links point here instead of the frame's address
@@ -270,7 +293,7 @@ $('favs').addEventListener('click',e=>{const b=e.target.closest('button');if(b)s
 const fmt=h=>{h=((h%24)+24)%24;let H12=Math.floor(h)%12||12;const m=Math.floor((h%1)*60);return `${H12}:${String(m).padStart(2,'0')} ${h<12?'AM':'PM'}`};
 let real=null,realAt=0;
 function ui(){
-  if(HOST){displayUI();syncOther()}
+  if(HOST){displayUI();syncOther();$('clockLooks').hidden=st.scene!=='moonveil'}
   resize();
   const sc0=F.SCENES[st.scene],or=$('optrow'),events=eventOptions();
   if(or.dataset.for!==st.scene){
@@ -355,7 +378,9 @@ function syncOther(){
   if(!companion)return;
   const hidden=!controls&&visible?.[companion.index]===false;
   const snow=!controls&&!!snowScreens[companion.index];
-  const hash=otherHash(),state=JSON.stringify([held||(hidden&&!snow),FPS,st.paused,snowMode,snow,hidden,snowFPS]);
+  const secondClock=monitors[companion.index]&&clockState?.monitor===companion.index ? {...clockState,monitor:0,
+    cx:clockState.cx-monitors[companion.index].x,cy:clockState.cy-monitors[companion.index].y} : null;
+  const hash=otherHash(),state=JSON.stringify([held||(hidden&&!snow),FPS,st.paused,snowMode,snow,hidden,snowFPS,secondClock]);
   if(hash===otherKey&&state===otherState)return;
   companion.contentWindow.postMessage({t:'sync',hash:hash!==otherKey?hash:null,flags:JSON.parse(state)},'*');
   otherKey=hash;otherState=state;
@@ -504,7 +529,8 @@ function drawViews(paint=true){
       front.clearRect(x,origin,v.span,H+v.extra);
       water.hidden=F.E.wv.ice===1;
     }
-    F.render(ctx,sc,st.cam,!st.tp&&st.cam==='glide',x,origin,v.software,external);
+    const dial=clockState&&window.clockArt.project(clockState,v,F);
+    F.render(ctx,sc,st.cam,!st.tp&&st.cam==='glide',x,origin,v.software,external,dial);
     if(st.tp)F.snapFrame(ctx,ctx,x,origin);
   }
 }
@@ -570,7 +596,7 @@ function resize(){
     const clip=split?px(right*unit)+' 0 '+px(left*unit):null;
     const targets=scaled||!row.length?[m]:row;
     const outputs=targets.map(screen=>snowOutput(screen,x0,y0,unit,h/H));
-    return {canvas,ctx,software,sc:res,start:x,left,span,m,outputs,h,top:parseFloat(canvas.style.top),clip};
+    return {canvas,ctx,software,sc:res,start:x,left,span,m,outputs,h,unit,x0,y0,top:parseFloat(canvas.style.top),clip};
   });
   for(const v of old.slice(views.length))v.canvas.remove();
   alignViews();
@@ -690,6 +716,15 @@ function wpCfg(c){$('wpgrp').style.display='';
   $('clockGroup').hidden=false;
   $('wpnote').textContent=`Press ${c.hotkey} or Esc to put the scene back behind your icons. Changes are kept.`}
 if(HOST){const set=(k,v)=>HOST.postMessage({t:'set',k,v});
+  $('clockLooks').onclick=e=>{
+    const look=e.target.closest('[data-look]')?.dataset.look;
+    if(!look||pendingBuild||F.G.scene?.id!=='moonveil')return;
+    const v=views[0],screen=v.outputs[0].index;
+    const [dx,y,height]=({falls:[0,84,9],lamp:[132,166,18],sky:[192,48,18]})[look];
+    const pan=F.S.CP*F.G.layers[2].f*(.5-.5*Math.cos(F.E.camT*2*Math.PI/70));
+    const x=F.G.art.falls-pan+dx;
+    clock.example(look,screen,v.x0+(x-v.x)*v.unit,v.y0+(y-v.y)*v.h/H,height*v.h/H);
+  };
   $('renderer').onchange=e=>set('cpu',e.target.value==='cpu');
   $('snowMode').onchange=e=>{snowMode=e.target.value;syncOther();set('snow',snowMode)};
   $('wpfps').addEventListener('click',e=>{const b=e.target.closest('button');if(b)set('fps',+b.dataset.f)});
@@ -745,10 +780,11 @@ if(WP){const host=HOST;
       HOST.postMessage({...m,index:companion.index});
     if(!satellite||e.source!==parent)return;
     if(m.t==='sync'){
-      const [pause,fps,paused,snow,active,hidden,overlayFPS]=m.flags;
+      const [pause,fps,paused,snow,active,hidden,overlayFPS,secondClock]=m.flags;
+      clockState=secondClock;
       snowFPS=overlayFPS;
       st.paused=paused;snowMode=snow;visible=[!hidden];
-      setSnowScreens([active]);
+      if(snowScreens[0]!==active)setSnowScreens([active]);
       if(m.hash)selectScene(m.hash);
       if(fps!==FPS){FPS=fps;restartLoop()}
       hold(pause);

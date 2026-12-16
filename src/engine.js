@@ -525,7 +525,7 @@ function frontSnow(ctx,sc,glide,minimum){
   }
 }
 // glide: the camera pan moves in screen pixels; otherwise in whole art pixels. Sky, clouds, mist, sun and moon always glide.
-function render(ctx,sc,cam,glide=true,viewX=0,viewY=0,software=null,externalSnow=false){if(!G.layers)return;const bl=blend();if(!bl.A)return;const {A,B,lv}=bl,dom=lv>8?B:A,wv=E.wv,t=E.time;
+function render(ctx,sc,cam,glide=true,viewX=0,viewY=0,software=null,externalSnow=false,dial=null){if(!G.layers)return;const bl=blend();if(!bl.A)return;const {A,B,lv}=bl,dom=lv>8?B:A,wv=E.wv,t=E.time;
   const pos=f=>{const o=off(f);return glide?Math.round(o*sc):Math.round(o)*sc};
   ctx.imageSmoothingEnabled=false;
   const draw=(c,f,y=0,left=0)=>ctx.drawImage(c,-pos(f)-left*sc,y*sc,c.width*sc,c.height*sc);
@@ -544,9 +544,23 @@ function render(ctx,sc,cam,glide=true,viewX=0,viewY=0,software=null,externalSnow
   ctx.globalAlpha=cl((.82-wv.cov)/.22);
   drawBodies(ctx,sc,A);ctx.globalAlpha=1;
   drawClouds(A,B,lv);wrap(E.cloudC,E.cloudX);
+  const clockLayer=dial?(G.refl?.layer??Math.max(0,G.layers.length-3)):-1;
   G.layers.forEach((o,j)=>{const fogLv=fq(wv.haze*o.fog*1.25);
     const layer=mixLayer(j,A,B,lv,fogLv,fogC);draw(layer.c,o.f,layer.y-o.L.top,o.L.left);
-    if(wv.ice<1)for(const O of G.overlays)if(O.layer===j){const X0=O.x0*sc-pos(o.f);if(E.hdRefl&&O.hd&&G.refl)drawHD(ctx,sc,O,X0,t);else ctx.drawImage(drawOverlay(O,A,B,lv,t),X0,O.y0*sc,O.w*sc,O.h*sc)}
+    const face=j===clockLayer?dial:null;
+    if(face)face.prepare(layer.c,-pos(o.f)/sc-(o.L.left||0),layer.y-o.L.top,G.refl?.y0??H);
+    if(wv.ice<1)for(const O of G.overlays)if(O.layer===j){
+      const X0=O.x0*sc-pos(o.f);
+      if(E.hdRefl&&O.hd&&G.refl){
+        face?.lightWater(ctx,sc,viewX,viewY,G.refl.y0);
+        drawHD(ctx,sc,O,X0,t);
+        face?.restore(sc);
+      }else{
+        const image=drawOverlay(O,A,B,lv,t);
+        if(face&&O.hd&&G.refl)face.reflectRows(O,pos(o.f)/sc,G.refl.y0,t);
+        ctx.drawImage(image,X0,O.y0*sc,O.w*sc,O.h*sc);
+      }
+    }
     if(wv.ice<1&&G.spray&&G.spray.layer===j){const c=E.sprayC,g=c.getContext('2d');g.clearRect(0,0,c.width,c.height);
       for(const s of spray){const a=s.life<.15?s.life/.15:1-(s.life-.15)/.85,r=s.r*(1+s.life*1.5);
         for(let y=Math.floor(s.y-r);y<=s.y+r;y++)for(let x=Math.floor(s.x-r);x<=s.x+r;x++){const d=Math.hypot(x-s.x,y-s.y)/r;if(d>1)continue;const v=(1-d)*a*1.3;if(v>bay(x,y)){g.fillStyle=PAL.css[v>.7?dom.spray:dom.spray2];g.fillRect(x,y,1,1)}}}
@@ -555,14 +569,15 @@ function render(ctx,sc,cam,glide=true,viewX=0,viewY=0,software=null,externalSnow
     drawSmoke(ctx,sc,j,o.f,pos,dom);drawLights(ctx,sc,j,pos,o.f,A,B,lv,t);
     if(G.art)G.art.paint(ctx,sc,E,j,pos(o.f)/sc,dom.c);
     if(G.refl?.draw&&G.refl.layer===j){
-      if(software){
-        const {front}=software;
-        if(wv.ice<1)G.refl.draw(ctx,sc,E,pos(o.f)/sc,viewX,viewY,software);
-        ctx=front;
-        ctx.imageSmoothingEnabled=false;
-      }else if(wv.ice<1)G.refl.draw(ctx,sc,E,pos(o.f)/sc,viewX,viewY);
+      if(wv.ice<1){
+        face?.lightWater(ctx,sc,viewX,viewY,G.refl.y0);
+        G.refl.draw(ctx,sc,E,pos(o.f)/sc,viewX,viewY,software);
+        face?.restore(sc);
+      }
+      if(software){ctx=software.front;ctx.imageSmoothingEnabled=false}
     }
     if(wv.ice>0)for(const sheet of G.ice)if(sheet.layer===j)drawIce(ctx,sc,pos(o.f)+(o.L.left||0)*sc,sheet,dom,wv.ice);
+    if(face?.depth==='valley')face.draw(ctx,sc);
     // Lower the live cloud field across the distant peaks, behind the trees.
     if(j===0&&wv.clouds>0){
       ctx.globalAlpha=.88*wv.clouds;
@@ -574,9 +589,11 @@ function render(ctx,sc,cam,glide=true,viewX=0,viewY=0,software=null,externalSnow
       wrap(E.fogC,E.mistX+off(.2),G.mistB.center-55+19*(1-wv.fog));
       ctx.globalAlpha=1;
     }
+    if(face?.depth==='near')face.draw(ctx,sc);
     const li=G.snowLayers.indexOf(j);
     if(li>=0&&!(externalSnow&&li===2))drawSnow(ctx,li,sc,glide,dom,wv.snow/3);
   });
+  if(dial?.depth==='front')dial.draw(ctx,sc);
   drawFlurry(ctx,sc,dom)}
 
 // ---------- touch (wallpaper mode): the cursor stirs the falling snow, a click throws up a flurry ----------
