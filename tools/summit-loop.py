@@ -1,7 +1,8 @@
-"""Render the README's Summit clock loop with the actual wallpaper artwork.
+"""Render the README's Summit clock loops with the actual wallpaper artwork.
 
 Run python tools/summit-loop.py with Playwright, Edge and FFmpeg installed.
 """
+import argparse
 import base64
 from pathlib import Path
 import subprocess
@@ -15,18 +16,24 @@ FRAMES, FPS = 360, 20
 OVERLAP = 16
 # Start the GIF at 19:32, in mid-motion. The simulation starts at 06:00.
 COVER = 203
-OUT = ROOT / "docs" / "moonveil-summit.gif"
+# Each entry describes the scene width, viewport width and horizontal origin
+# in art pixels. The original left-monitor crop used a calibrated offset.
+VIEWS = {
+    "single": (640, 640, 0),
+    "panorama": (1280, 1280, 0),
+    "crop": (1280, 640, -71),
+}
 
-SETUP = """([frames,fps,overlap]) => {
+SETUP = """([frames,fps,overlap,width,origin]) => {
   // Seed the weather particles too, independently of the landscape seed.
   let seed=119;
   Math.random=()=>((seed=(Math.imul(seed,1664525)+1013904223)>>>0)/4294967296);
   const F=PixelScenes, {E,G}=F;
-  F.setup({scene:'moonveil',opt:'aurora',seed:11,pal:'Duel 256',width:1280,alignment:true});
+  F.setup({scene:'moonveil',opt:'aurora',seed:11,pal:'Duel 256',width,alignment:width>640});
   const canvas=document.querySelector('canvas'),ctx=canvas.getContext('2d',{alpha:false});
-  const view={outputs:[{index:0}],x:-71,y:0,x0:0,y0:0,h:360,unit:1};
+  const view={outputs:[{index:0}],x:origin,y:0,x0:0,y0:0,h:360,unit:1};
   const clock={face:'summit',depth:'near',light:'auto',glow:65,reflect:true,
-    monitor:0,cx:315,cy:84,dateText:'Tuesday, December 15'};
+    monitor:0,cx:origin===0?G.art.falls:315,cy:84,dateText:'Tuesday, December 15'};
   const wx=G.weather;
   const frozen={...wx.clear,ice:1,cov:.15};
   const events=[
@@ -93,14 +100,15 @@ SETUP = """([frames,fps,overlap]) => {
 }"""
 
 
-def render(folder):
+def render(folder, view):
+    width, viewport, origin = VIEWS[view]
     with sync_playwright() as pw:
         browser = pw.chromium.launch(channel="msedge", headless=True, args=["--disable-gpu"])
         page = browser.new_page()
-        page.set_content('<canvas width="640" height="360"></canvas>')
+        page.set_content(f'<canvas width="{viewport}" height="360"></canvas>')
         for path in [*SCRIPTS, 'src/clock-art.js']:
             page.add_script_tag(path=str(ROOT / path))
-        page.evaluate(SETUP, [FRAMES, FPS, OVERLAP])
+        page.evaluate(SETUP, [FRAMES, FPS, OVERLAP, width, origin])
         for i in range(FRAMES + OVERLAP):
             data = page.evaluate("i=>frame(i)", i)
             if data:
@@ -109,18 +117,24 @@ def render(folder):
         browser.close()
 
 
-def encode(folder):
+def encode(folder, view):
+    suffix = "" if view == "crop" else f"-{view}"
+    output = ROOT / "docs" / f"moonveil-summit{suffix}.gif"
     # One shared palette and stationary ordered dithering avoid colour shimmer.
     subprocess.run([
         "ffmpeg", "-loglevel", "error", "-y", "-framerate", str(FPS),
         "-i", str(folder / "%03d.png"), "-filter_complex",
         "split[a][b];[a]palettegen[p];[b][p]paletteuse=dither=bayer:bayer_scale=4",
-        "-loop", "0", str(OUT),
+        "-loop", "0", str(output),
     ], check=True)
-    print(f"{OUT.name}   {FRAMES} frames   {FRAMES/FPS:g}s   {OUT.stat().st_size/1048576:.2f} MiB")
+    print(f"{output.name}   {FRAMES} frames   {FRAMES/FPS:g}s   {output.stat().st_size/1048576:.2f} MiB")
 
 
 if __name__ == "__main__":
-    with tempfile.TemporaryDirectory() as directory:
-        render(Path(directory))
-        encode(Path(directory))
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--view", choices=VIEWS, help="Render just one view, including the original crop.")
+    args = parser.parse_args()
+    for view in ([args.view] if args.view else ["single", "panorama"]):
+        with tempfile.TemporaryDirectory() as directory:
+            render(Path(directory), view)
+            encode(Path(directory), view)

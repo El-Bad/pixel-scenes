@@ -2,11 +2,17 @@
 
 Pixel Scenes draws animated winter landscapes in JavaScript on a 640×360 pixel grid. Open `index.html` directly in a browser or run it as a [live Windows wallpaper](#desktop-wallpaper-windows).
 
-![A day at Moonveil Falls with the Summit clock above the waterfall, snow drifting through the pines and northern lights reflected in the lake](docs/moonveil-summit.gif)
+![Moonveil Falls on one monitor, with the Summit clock above the waterfall and a cabin reflected in the lake](docs/moonveil-summit-single.gif)
 
-**Moonveil Falls with the Summit clock** · The left half of a two-monitor panorama, from evening snow through the morning thaw and back to dusk. The preview clock runs through a day in 18 seconds. The desktop clock keeps Colorado time.
+**Moonveil Falls with the Summit clock** · A full day in 18 seconds, from evening snow through the morning thaw and back to dusk. The preview clock follows the sun. The desktop clock keeps Colorado time.
 
-To try this view in the Windows app, press **Ctrl+Alt+W**, choose **Moonveil Falls**, then select **Desktop clock → Show clock → Over the falls**.
+**Two-monitor panorama** · The valley opens up between the falls and the cabin, revealing a wooded island and the central peaks.
+
+![The full Moonveil Falls panorama, with the aurora above the mountain range and its reflection stretching across the lake](docs/moonveil-summit-panorama.gif)
+
+[Single monitor](docs/moonveil-summit-single.gif) · [Full panorama](docs/moonveil-summit-panorama.gif) · [Original left-monitor crop](docs/moonveil-summit.gif)
+
+To try either view in the Windows app, press **Ctrl+Alt+W**, choose **Moonveil Falls** and select **Single** or **Span** under **Displays**. For the clock, choose **Desktop clock → Show clock → Over the falls**.
 
 | | |
 |---|---|
@@ -212,7 +218,7 @@ node tools/build-palettes.mjs
 
 ## Checking changes
 
-To regenerate the README animation, run `python tools/summit-loop.py` with Playwright, Microsoft Edge and FFmpeg installed. It uses the same scene renderer and clock lettering as the wallpaper.
+Run `python tools/summit-loop.py` with Playwright, Microsoft Edge and FFmpeg installed to regenerate both README animations. To render just one view, add `--view single`, `--view panorama` or `--view crop` (the original left monitor).
 
 Run `python tools/check-scenes.py` with Playwright and Microsoft Edge installed. This exercises every scene option, automatic weather rounds, interrupted freeze and thaw, Colorado time, a mixed-resolution panorama, CPU water, the four display modes, physical monitor offsets, cursor mapping, dragging and resizing the clock, favorites, the wallpaper message interface, pause and resume, and lighting changes. It uses a simulated host and leaves your running wallpaper alone.
 
@@ -238,7 +244,7 @@ src/scenes/shrine.js, gorge.js, mirrorlake.js   painted scenes built on it
 src/scenes/highcountry.js   shared mountain, tree and stone artwork for High Country
 src/scenes/silverthread.js, glasswater.js, lanternpass.js   High Country scenes
 tools/check-scenes.py    tests scene rendering and the wallpaper controls in headless Edge
-tools/summit-loop.py     renders the looping Moonveil Falls preview for this README
+tools/summit-loop.py     renders the Moonveil Falls loops for this README
 tools/preview.py         renders still studies and animated previews of a scene, headless
 ```
 
